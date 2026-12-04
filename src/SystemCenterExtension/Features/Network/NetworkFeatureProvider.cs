@@ -58,6 +58,7 @@ internal sealed class NetworkFeatureProvider
 
         this._homeWifiItem = this.Page.WifiToggle;
         this._homeCopyAddressItem = this.Page.CopyLocalAddressCommand();
+        this._homeCopyAddressItem.MoreCommands = this._dockLocalIpItem.MoreCommands;
         this._homeNetworkItem = new CommandItem(this._dockNetworkPageItem) { Title = "Browse Wi-Fi networks..." };
         this.HomeCommands =
         [

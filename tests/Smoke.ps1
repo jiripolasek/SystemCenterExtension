@@ -2609,15 +2609,19 @@ try {
     $publicIpNetwork = $networkRows | Where-Object Title -ceq 'Public IP address'
     $publicIpDock = $networkDock.MoreCommands | Where-Object Title -ceq 'Copy public IP address'
     $publicIpDockSettings = $networkDock.MoreCommands | Where-Object Title -ceq 'Public IP lookup settings'
+    $publicIpHomeSettings = $publicIpHome.MoreCommands | Where-Object Title -ceq 'Public IP lookup settings'
     Assert-Check ([object]::ReferenceEquals($publicIpHome.Command, $publicIpNetwork.Command) -and
         [object]::ReferenceEquals($publicIpHome.Command, $publicIpDock.Command) -and
-        [object]::ReferenceEquals($publicIpHome.MoreCommands[0].Command, $publicIpDockSettings.Command)) 'Public IP copy and settings are shared across entry points'
+        [object]::ReferenceEquals($publicIpHomeSettings.Command, $publicIpDockSettings.Command)) 'Public IP copy and settings are shared across entry points'
     $publicIpBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.public.ip')
     $publicIpDockItem = $publicIpBand.Command.GetItems()[0]
     Assert-Check ($publicIpBand.Title -ceq 'System Center - Public IP' -and $publicIpDockItem.Icon.Dark.Icon -ceq [string][char]0xE774 -and
         [object]::ReferenceEquals($publicIpDockItem, $provider.GetCommandItem($publicIpDockItem.Command.Id)) -and
         ($publicIpDockItem.MoreCommands.Title -join '|') -ceq 'Refresh public IP address|Copy public IPv6 address|Public IP lookup settings' -and
         $publicIpDockItem.MoreCommands[0].Icon.Dark.Icon -ceq [string][char]0xE72C) 'Public IP band restores its globe, manual refresh glyph, IPv6 copy, and settings'
+    $publicIpMenu = $publicIpDockItem.MoreCommands.Title -join '|'
+    Assert-Check (($publicIpHome.MoreCommands.Title -join '|') -ceq $publicIpMenu -and
+        ($publicIpNetwork.MoreCommands.Title -join '|') -ceq $publicIpMenu) 'Home and Network expose the same Public IP actions as the dock'
     $localIpHome = $provider.GetCommandItem('com.wizard.systemcenter.actions.copy.local.ip')
     $localIpNetwork = $networkRows | Where-Object Title -ceq 'Local IP address'
     $localIpBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.local.ip')
@@ -2633,6 +2637,7 @@ try {
         [object]::ReferenceEquals($localIpDockItem, $provider.GetCommandItem($localIpDockItem.Command.Id)) -and
         ($localIpDockItem.MoreCommands.Title -join '|') -ceq 'Refresh local IP address|Copy local IPv6 address|Choose adapter...' -and
         $localIpDockItem.MoreCommands[2].Command.PSObject.Methods['GetItems']) 'Local IP band restores its network icon, refresh, IPv6 copy, and adapter picker'
+    Assert-Check (($localIpHome.MoreCommands.Title -join '|') -ceq ($localIpDockItem.MoreCommands.Title -join '|')) 'Home Local IP exposes the same actions as the dock'
 
     $localIpProbe = [JPSoftworks.SystemCenterExtension.SystemCenterExtensionCommandsProvider]::new()
     try {
@@ -2663,9 +2668,11 @@ try {
         Assert-Check ($publicIpCopyItem.Title -ceq 'Public IP address' -and $publicIpCopyItem.Command.Name -ceq 'Copy public IP address' -and
             $getPublicIpDockItem.GetValue($publicIpFixture).Title -ceq 'Public IP') 'Public IP row and empty dock tile use status titles'
         $publicIpSetup = $publicIpCopyItem.Command.Invoke()
+        $ipv4Providers = $publicIpSetup.Args.PrimaryCommand.GetItems()
         Assert-Check ($publicIpSetup.Kind -eq 'Confirm' -and $publicIpSetup.Args.Description -like '*will see your public IP address*' -and
-            ($publicIpSetup.Args.PrimaryCommand.GetItems().Title -join '|') -ceq 'ipify|Cloudflare (icanhazip)' -and
-            $null -eq $readPublicIpSettings.Invoke($publicIpFixture, @()).Item1) 'Public IP copy starts disabled and discloses the IP sharing before provider choice'
+            ($ipv4Providers.Title -join '|') -ceq 'ipify|Cloudflare (icanhazip)' -and
+            ($ipv4Providers.Subtitle -join '|') -ceq 'api.ipify.org|ipv4.icanhazip.com' -and
+            $null -eq $readPublicIpSettings.Invoke($publicIpFixture, @()).Item1) 'Public IPv4 copy asks for consent and shows the IPv4 endpoints'
         $refreshPublicIp = $getPublicIpDockItem.GetValue($publicIpFixture).MoreCommands[0].Command.Invoke()
         Assert-Check ($refreshPublicIp.Kind -eq 'Confirm' -and $refreshPublicIp.Args.PrimaryCommand.GetItems()[0].Command.Name -ceq 'Allow and refresh') 'On-demand dock refresh asks for consent before its first request'
         $copyPublicIpv6 = $getPublicIpDockItem.GetValue($publicIpFixture).MoreCommands[1].Command.Invoke()
@@ -2674,7 +2681,7 @@ try {
             ($ipv6Providers.Subtitle -join '|') -ceq 'api6.ipify.org|ipv6.icanhazip.com' -and
             $ipv6Providers[0].Command.Name -ceq 'Allow and copy IPv6 address') 'Public IPv6 copy requires first-use consent and shows the IPv6 endpoints'
 
-        $publicIpSettings = $publicIpCopyItem.MoreCommands[0].Command
+        $publicIpSettings = ($publicIpCopyItem.MoreCommands | Where-Object Title -ceq 'Public IP lookup settings').Command
         foreach ($choice in @(@('ipify', 'ipify'), @('Cloudflare (icanhazip)', 'icanhazip'))) {
             $publicIpChoice = $publicIpSettings.GetItems() | Where-Object Title -ceq $choice[0]
             $before = $readPublicIpSettings.Invoke($publicIpFixture, @())
@@ -2738,13 +2745,13 @@ try {
 
     $parsePublicIp = $assembly.GetType('JPSoftworks.SystemCenterExtension.PublicIpAddressProvider').GetMethod('ParseAddress', $static)
     Assert-Check ($parsePublicIp.Invoke($null, @(" 192.0.2.1`r`n", $false)) -ceq '192.0.2.1' -and
-        $parsePublicIp.Invoke($null, @("2001:DB8::1`n", $false)) -ceq '2001:db8::1' -and
-        $null -eq $parsePublicIp.Invoke($null, @('fe80::1%12', $false)) -and
+        $null -eq $parsePublicIp.Invoke($null, @('2001:db8::1', $false)) -and
         $null -eq $parsePublicIp.Invoke($null, @('127.1', $false)) -and
-        $null -eq $parsePublicIp.Invoke($null, @('<html>error</html>', $false))) 'Public IP lookup accepts address literals and rejects other responses'
-    Assert-Check ($parsePublicIp.Invoke($null, @('2001:db8::1', $true)) -ceq '2001:db8::1' -and
+        $null -eq $parsePublicIp.Invoke($null, @('<html>error</html>', $false))) 'Public IPv4 lookup accepts canonical IPv4 and rejects IPv6 or malformed responses'
+    Assert-Check ($parsePublicIp.Invoke($null, @("2001:DB8::1`n", $true)) -ceq '2001:db8::1' -and
         $null -eq $parsePublicIp.Invoke($null, @('192.0.2.1', $true)) -and
-        $null -eq $parsePublicIp.Invoke($null, @('::ffff:192.0.2.1', $true))) 'Public IPv6 copy accepts IPv6 and rejects IPv4 responses'
+        $null -eq $parsePublicIp.Invoke($null, @('::ffff:192.0.2.1', $true)) -and
+        $null -eq $parsePublicIp.Invoke($null, @('fe80::1%12', $true))) 'Public IPv6 copy accepts IPv6 and rejects IPv4 or scoped responses'
     $adapters = @($service.GetActiveNetworkAdapters())
     $current = $adapters | Where-Object IsInternetConnection | Select-Object -First 1
     if (!$current -and $adapters.Count -eq 1) { $current = $adapters[0] }

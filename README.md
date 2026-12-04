@@ -97,7 +97,7 @@ Use **Switch audio output...** or **Switch microphone...** to choose a default f
 
 **Share current Wi-Fi...** opens Wi-Fi settings and, when available, the connected network's properties. On supported Windows versions, select **Show** beside **Wi-Fi network password** to display the QR code.
 
-**Copy public IP address** asks you to allow lookups and choose either ipify or Cloudflare (icanhazip) on first use. System Center remembers the choice for your Windows user. The selected provider sees the public IP address used for each request. Open **Public IP lookup settings** from the copy command's context menu or the network dock menu to change providers, enable automatic refresh, or turn lookups off.
+**Copy public IP address** looks up your public IPv4 address. On first use, it asks you to allow lookups and choose either ipify or Cloudflare (icanhazip). System Center remembers the choice for your Windows user. The selected provider sees the public IP address used for each request. The copy command's context menu also offers **Refresh public IP address**, **Copy public IPv6 address**, and **Public IP lookup settings**. Use lookup settings to change providers, enable automatic refresh, or turn lookups off.
 
 **Connect VPN...** lists disconnected Windows VPN profiles for the current user and all users. **Disconnect VPN...** lists active connections. Windows handles VPN sign-in, and both pickers are also available under **Wi-Fi & network**.
 
@@ -143,8 +143,8 @@ Use **Pin to Dock** on a command or page to add a shortcut. Entries such as **Br
 - **Audio** shows the default output, volume, and mute state as they change. It supports the volume shortcuts from **Master volume**, plus Ctrl+Shift+M for mute.
 - **Microphone mute** toggles the default input with one click. Hover for its name, mute state, and active apps. The band shows the listening icon while the unmuted input is in use, and keeps the mute icon when muted.
 - **Wi-Fi & network** shows the current connection's local IP address and opens the network page.
-- **Local IP** shows the current adapter's address and follows Windows network changes. Select it to copy the address. Its context menu offers **Refresh local IP address**, **Copy local IPv6 address**, and **Choose adapter...**.
-- **Public IP** shows the latest address as its title so it fits in compact mode. Select it to copy the address. Its context menu offers **Refresh public IP address** and **Copy public IPv6 address**, which looks up IPv6 using your selected provider. A failed refresh marks the last address as stale. With **Enable automatic refresh** turned on in **Public IP lookup settings**, System Center checks on startup and every 15 minutes while running, even if the band is unpinned.
+- **Local IP** shows the current adapter's address and follows Windows network changes. Select it to copy the address. The dock band and the **Copy local IP address** Home command both offer **Refresh local IP address**, **Copy local IPv6 address**, and **Choose adapter...** in their context menus.
+- **Public IP** shows the latest IPv4 address as its title so it fits in compact mode. Select it to copy the address. Its context menu offers **Refresh public IP address** and **Copy public IPv6 address**, which looks up IPv6 using your selected provider. A failed refresh marks the last address as stale. With **Enable automatic refresh** turned on in **Public IP lookup settings**, System Center checks on startup and every 15 minutes while running, even if the band is unpinned.
 - **System menu** opens the System page. Right-click the dock button for a Win+X-style menu with Windows tools, Terminal, and **Shut down or sign out**.
 - **Show desktop** toggles between the desktop and your open windows.
 - **Task View** opens Windows Task View to switch windows and virtual desktops.

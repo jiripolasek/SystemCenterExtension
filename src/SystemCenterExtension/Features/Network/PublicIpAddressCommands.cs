@@ -93,7 +93,7 @@ internal sealed partial class PublicIpAddressCommands : IDisposable
             Subtitle = "Look up your address using an external provider",
             Section = "Connection",
             Icon = Icons.Copy,
-            MoreCommands = [this.CreateSettingsContextItem()],
+            MoreCommands = this.DockItem.MoreCommands,
         };
         return DockPinning.ForCommand(item);
     }
@@ -185,7 +185,7 @@ internal sealed partial class PublicIpAddressCommands : IDisposable
         List<IListItem> items = [];
         foreach (var provider in PublicIpAddressProvider.Available)
         {
-            var host = (action == ProviderAction.CopyIpv6 ? provider.Ipv6Endpoint : provider.Endpoint).Host;
+            var host = (action == ProviderAction.CopyIpv6 ? provider.Ipv6Endpoint : provider.Ipv4Endpoint).Host;
             var subtitle = provider == selected ? $"Selected - {host}" : host;
             items.Add(
                 SystemCenterListPage.ActionItem(
@@ -217,7 +217,7 @@ internal sealed partial class PublicIpAddressCommands : IDisposable
             new ConfirmationArgs
             {
                 Title = $"Use {provider.Name} for public IP lookups?",
-                Description = $"{provider.Endpoint.Host} will see your public IP address whenever System Center requests it."
+                Description = $"{provider.Ipv4Endpoint.Host} will see your public IP address whenever System Center requests it."
                               + (automatic ? $" {AutomaticDisclosure}" : string.Empty),
                 PrimaryCommand = new ResultCommand("Allow provider", () => this.SetProvider(provider, automatic)),
             });
@@ -229,7 +229,7 @@ internal sealed partial class PublicIpAddressCommands : IDisposable
             new ConfirmationArgs
             {
                 Title = "Enable automatic public IP refresh?",
-                Description = $"{provider.Endpoint.Host} will see your public IP address on each refresh. {AutomaticDisclosure}",
+                Description = $"{provider.Ipv4Endpoint.Host} will see your public IP address on each refresh. {AutomaticDisclosure}",
                 PrimaryCommand = new ResultCommand("Enable automatic refresh", () => this.SetProvider(provider, automatic: true)),
             });
     }
