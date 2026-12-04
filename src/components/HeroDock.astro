@@ -1,0 +1,364 @@
+---
+import artwork from "../assets/hero-dock-icons.png";
+import surface from "../assets/hero-dock-surface.png";
+import { bandGroups } from "../data/dock";
+import { createDesktopDemo, iconRows, languageLabel, notificationCount, onDock, scenes, shortcuts, trayApps, trayOverflowLabel } from "../data/hero-dock";
+import DockPalette from "./DockPalette.astro";
+
+const names = new Map(bandGroups.flatMap((group) => group.bands.map((band) => [band.id, band.title] as const)));
+const demo = createDesktopDemo();
+const notificationLabel = "Open notification center\n" + notificationCount(scenes[0].notifications);
+const clockLabel = "10:42 AM, December 4, 2026\nOpen notification center";
+---
+
+<figure class="hero-dock" id="dock-preview" aria-labelledby="dock-preview-title"
+        style={{ "--dock-art": `url("${artwork.src}")`, "--dock-surface": `url("${surface.src}")` }}>
+  <div class="dock-bar" data-bar>
+    <div class="dock-shortcuts">
+      <a class="dock-item icon-only" href="#palette-commands" aria-label="Command Palette" title="Command Palette">
+        <span class="dock-icon" style={{ "--row": iconRows.launcher }} aria-hidden="true"></span>
+      </a>
+      {shortcuts.map((pin) => (
+        <a class="dock-item icon-only" href="#controls" data-band={pin.band} aria-label={pin.name} title={pin.name}>
+          <span class="dock-icon" style={{ "--row": iconRows[pin.icon] }} aria-hidden="true"></span>
+        </a>
+      ))}
+    </div>
+
+    <div class="dock-end" data-end>
+      <button class="dock-more" type="button" data-more hidden aria-label="Scroll to more Dock items" title="Scroll to more Dock items">
+        <span aria-hidden="true"></span>
+      </button>
+      <div class="dock-scroll" data-scroll>
+        {scenes.map((scene, index) => (
+          <ul class="dock-scene" data-scene={scene.name} data-notifications={scene.notifications} data-duration={scene.duration ?? 5500}
+              data-tray={scene.tray || undefined} aria-label={scene.name} hidden={index !== 0}>
+            {scene.items.map((item, slot) => {
+              const address = item.band === "ip";
+              const name = address ? "Copy local IP address" : names.get(item.band);
+              const detail = item.title === name ? item.subtitle : `${item.title} - ${item.subtitle}`;
+              const tooltip = item.band === "language" ? languageLabel(demo) : `${name}\n${detail}`;
+              return (
+                <li style={{ "--delay": `${slot * 45}ms` }}>
+                  <a class:list={["dock-item", address ? "reading" : "icon-only"]} href="#controls"
+                     data-band={item.band} aria-label={tooltip} title={tooltip}>
+                    <span class="dock-icon" style={{ "--row": iconRows[item.icon] }} aria-hidden="true"></span>
+                    {address && (
+                      <span class="dock-label">
+                        <span class="dock-title">{item.title}</span>
+                        <span class="dock-subtitle">{item.subtitle}</span>
+                      </span>
+                    )}
+                  </a>
+                </li>
+              );
+            })}
+            {scene.tray && <>
+              <li>
+                <a class="dock-item icon-only" href="#dock-band-tray" data-band="tray" data-page="tray-overflow"
+                   aria-label={trayOverflowLabel(demo)} title={trayOverflowLabel(demo)}>
+                  <span class="dock-icon" style={{ "--row": iconRows.tray }} aria-hidden="true"></span>
+                </a>
+              </li>
+              {trayApps.map((app) => (
+                <li data-tray-slot={app.icon} hidden={!onDock(demo, app.icon)}>
+                  <a class="dock-item icon-only tray-app" href="#dock-band-tray" data-band="tray" data-page={app.icon}
+                     aria-label={app.name + " - Open tray icon"} title={app.name + " - Open tray icon"}>
+                    <span class="dock-icon" style={{ "--row": iconRows[app.icon] }} aria-hidden="true"></span>
+                  </a>
+                </li>
+              ))}
+            </>}
+          </ul>
+        ))}
+      </div>
+    </div>
+    <a class="dock-item dock-clock" href="#dock-band-notifications" data-page="notifications" aria-label={clockLabel} title={clockLabel}>
+      <time datetime="2026-12-04T10:42">
+        <span class="dock-title">10:42 AM</span>
+        <span class="dock-subtitle">12/4/2026</span>
+      </time>
+    </a>
+    <a class="dock-item icon-only" href="#dock-band-notifications" data-band="notifications" aria-label={notificationLabel} title={notificationLabel}>
+      <span class="dock-icon" style={{ "--row": iconRows.notify }} aria-hidden="true"></span>
+    </a>
+    <a class="dock-item icon-only" href="#controls" data-band="desktop" aria-label="Show desktop" title="Show desktop">
+      <span class="dock-icon" style={{ "--row": iconRows.desktop }} aria-hidden="true"></span>
+    </a>
+  </div>
+  <figcaption class="dock-caption wrap">
+    <span class="dock-caption-title">
+      <strong id="dock-preview-title">Command Palette Dock</strong>
+      <span data-invitation hidden>Try an icon</span>
+    </span>
+    <div class="dock-playback">
+      <span data-scene-name>{scenes[0].name}</span>
+      <span class="dock-buttons" data-controls hidden>
+        <button type="button" data-play aria-label="Pause Dock animation" title="Pause Dock animation">
+          <span class="play-icon" aria-hidden="true"></span>
+        </button>
+        <button type="button" data-next aria-label="Next Dock example" title="Next Dock example">
+          <span class="next-icon" aria-hidden="true"></span>
+        </button>
+      </span>
+    </div>
+  </figcaption>
+  <span class="dock-tip" data-tip aria-hidden="true" hidden></span>
+  <DockPalette />
+</figure>
+
+<style>
+  .hero-dock { --dock-background: #1a212a; position: relative; width: 100%; }
+  .dock-caption, .dock-playback, .dock-buttons { display: flex; align-items: center; }
+  .dock-caption { justify-content: space-between; gap: .5rem; min-height: 2.75rem; }
+  .dock-caption strong { flex: none; color: var(--text); font-weight: 600; }
+  .dock-caption-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .65rem; }
+  .dock-playback { gap: .5rem; }
+  .dock-playback > span:first-child { text-align: end; }
+  .dock-buttons { flex: none; }
+  .dock-buttons button {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: .35rem;
+    color: var(--text);
+    background: transparent;
+  }
+  .dock-buttons button:hover { color: var(--accent); background: var(--hero); }
+  .play-icon { width: 10px; height: 12px; border-inline: 3px solid currentColor; }
+  [data-paused] .play-icon, .dock-more span {
+    width: 0;
+    height: 0;
+    border: 0 solid transparent;
+    border-width: 6px 0 6px 9px;
+    border-left-color: currentColor;
+  }
+  .next-icon { width: 13px; height: 12px; border-right: 2px solid currentColor; }
+  .next-icon::before {
+    content: "";
+    display: block;
+    border: 0 solid transparent;
+    border-width: 6px 0 6px 9px;
+    border-left-color: currentColor;
+  }
+
+  .dock-tip {
+    position: absolute;
+    z-index: 1;
+    top: 42px;
+    max-width: min(23rem, calc(100% - 12px));
+    padding: 5px 10px;
+    border: 1px solid #494b4e;
+    border-radius: 4px;
+    background: #292b2e;
+    color: #fff;
+    box-shadow: 0 3px 8px #0003;
+    font: 400 12px/16px "Segoe UI", system-ui, sans-serif;
+    white-space: pre-line;
+    pointer-events: none;
+  }
+
+  /* Default top PowerDock dimensions in DIPs, with the divider on the desktop side. */
+  .dock-bar {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    height: 38px;
+    padding: 0 4px 2px;
+    border-bottom: 1px solid #3f4348;
+    background: var(--dock-background) var(--dock-surface) center / 100% 100% no-repeat;
+    color: #fff;
+    font: 400 12px/16px "Segoe UI", "Segoe UI Variable Text", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  .dock-shortcuts, .dock-end, .dock-scene { display: flex; align-items: stretch; }
+  .dock-shortcuts { flex: none; }
+  .dock-end { flex: 1; min-width: 0; justify-content: flex-end; }
+  .dock-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .dock-scroll::-webkit-scrollbar { display: none; }
+  .dock-scene { width: max-content; height: 100%; list-style: none; margin: 0; padding: 0; }
+  .dock-item {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+    padding: 2px 7px 0;
+    color: inherit;
+    text-decoration: none;
+  }
+  .dock-item::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 2px 2px 0;
+    border: 1px solid transparent;
+    border-radius: 4px;
+  }
+  .dock-item:hover::before { background: #ffffff0f; border-color: #ffffff0f; border-top-color: #ffffff19; }
+  .dock-item:active::before { background: #ffffff0b; border-color: #ffffff12; }
+  .dock-item:focus-visible { outline: 2px solid white; outline-offset: -3px; border-radius: 4px; }
+  .icon-only { flex: none; justify-content: center; width: 37px; }
+  .dock-icon {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: var(--dock-art) 0 calc(-16px * var(--row)) / 16px auto no-repeat;
+  }
+  .dock-item[data-band]:not([data-band="quick"], .tray-app) .dock-icon { opacity: .79; }
+  /* A translated origin preserves half-DIP centering at 200% display scaling. */
+  .icon-only .dock-icon { position: absolute; top: 0; left: 0; transform: translate(10.5px, 10.5px); }
+  .reading .dock-icon { align-self: flex-start; transform: translateY(8.5px); }
+  /* Native width of the address sample 000.000.000.000 in 12-DIP Segoe UI. */
+  .dock-label { display: block; width: 85.5px; font-variant-numeric: tabular-nums; }
+  .dock-title, .dock-subtitle { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .dock-title { font-size: 12px; line-height: 16px; }
+  .dock-subtitle { height: 13.5px; margin-top: -2px; color: rgb(255 255 255 / 54.4%); font-size: 10px; line-height: 15.5px; }
+  .dock-clock { flex: none; font-variant-numeric: tabular-nums; }
+  .dock-more {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    flex: none;
+    width: 20px;
+    height: 26px;
+    margin: 2px 2px 0;
+    padding: 0;
+    color: white;
+    background: #ffffff10;
+    border: 1px solid #ffffff25;
+    border-radius: 4px;
+  }
+  .dock-more:hover { background: #ffffff20; }
+  .dock-more span { border-width: 4px 0 4px 6px; }
+  .dock-more[data-back] span { transform: rotate(180deg); }
+  @media (max-width: 36rem) {
+    .dock-shortcuts [data-band="task-view"] { display: none; }
+    .dock-playback { gap: .15rem; }
+    .dock-buttons button { width: 2rem; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes dock-entry {
+      from { opacity: .1; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .dock-scene[data-enter] > li { animation: dock-entry 250ms ease-out var(--delay, 0ms) both; }
+  }
+</style>
+
+<script>
+  import { notificationCount } from "../data/hero-dock";
+
+  const preview = document.querySelector<HTMLElement>("#dock-preview")!;
+  const bar = preview.querySelector<HTMLElement>("[data-bar]")!;
+  const palette = preview.querySelector<HTMLDialogElement>("#dock-palette")!;
+  const end = preview.querySelector<HTMLElement>("[data-end]")!;
+  const scroll = preview.querySelector<HTMLElement>("[data-scroll]")!;
+  const more = preview.querySelector<HTMLButtonElement>("[data-more]")!;
+  const frames = Array.from(preview.querySelectorAll<HTMLElement>("[data-scene]"));
+  const caption = preview.querySelector<HTMLElement>("[data-scene-name]")!;
+  const notifications = bar.querySelector<HTMLAnchorElement>('[data-band="notifications"]')!;
+  const play = preview.querySelector<HTMLButtonElement>("[data-play]")!;
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let current = 0;
+  let playing = !motion.matches;
+  let visible = false;
+  let timer = 0;
+  let tipTimer = 0;
+  const tip = preview.querySelector<HTMLElement>("[data-tip]")!;
+
+  function hideTip() {
+    window.clearTimeout(tipTimer);
+    tip.hidden = true;
+  }
+
+  for (const link of bar.querySelectorAll<HTMLAnchorElement>("a[title]")) {
+    link.removeAttribute("title");
+    function showTip() {
+      if (palette.open || !link.getClientRects().length) return;
+      tip.textContent = link.ariaLabel;
+      tip.hidden = false;
+      const box = link.getBoundingClientRect();
+      const center = box.left - preview.getBoundingClientRect().left + box.width / 2;
+      tip.style.left = `${Math.max(6, Math.min(center - tip.offsetWidth / 2, preview.clientWidth - tip.offsetWidth - 6))}px`;
+    }
+    link.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "touch") tipTimer = window.setTimeout(showTip, 400);
+    });
+    link.addEventListener("pointerleave", hideTip);
+    link.addEventListener("focus", () => { if (link.matches(":focus-visible")) showTip(); });
+    link.addEventListener("blur", hideTip);
+  }
+  bar.addEventListener("keydown", (event) => { if (event.key === "Escape") hideTip(); });
+
+  function updateScroll() {
+    more.hidden = frames[current].offsetWidth <= end.clientWidth;
+    const atEnd = scroll.scrollLeft > 0 && scroll.scrollLeft + scroll.clientWidth >= scroll.scrollWidth - 1;
+    more.toggleAttribute("data-back", atEnd);
+    more.ariaLabel = more.title = atEnd ? "Scroll to the first Dock items" : "Scroll to more Dock items";
+  }
+
+  function schedule() {
+    window.clearTimeout(timer);
+    if (playing && visible && !document.hidden && !palette.open && !bar.matches(":hover, :focus-within")) {
+      timer = window.setTimeout(advance, Number(frames[current].dataset.duration));
+    }
+  }
+
+  function positionScene() {
+    updateScroll();
+    scroll.scrollLeft = frames[current].hasAttribute("data-tray") ? scroll.scrollWidth : 0;
+    updateScroll();
+  }
+
+  function advance() {
+    hideTip();
+    frames[current].hidden = true;
+    current = (current + 1) % frames.length;
+    const next = frames[current];
+    next.hidden = false;
+    next.setAttribute("data-enter", "");
+    caption.textContent = next.dataset.scene!;
+    notifications.ariaLabel = "Open notification center\n" + notificationCount(Number(next.dataset.notifications));
+    positionScene();
+    schedule();
+  }
+
+  function setPlaying(value: boolean) {
+    playing = value;
+    play.toggleAttribute("data-paused", !value);
+    play.ariaLabel = play.title = value ? "Pause Dock animation" : "Play Dock animation";
+    schedule();
+  }
+
+  play.addEventListener("click", () => setPlaying(!playing));
+  preview.querySelector("[data-next]")!.addEventListener("click", advance);
+  more.addEventListener("click", () => {
+    const next = more.hasAttribute("data-back") ? 0 : scroll.scrollLeft + scroll.clientWidth;
+    scroll.scrollTo({ left: next, behavior: motion.matches ? "instant" : "smooth" });
+  });
+  bar.addEventListener("click", hideTip);
+  palette.addEventListener("close", schedule);
+  bar.addEventListener("pointerenter", schedule);
+  bar.addEventListener("pointerleave", schedule);
+  bar.addEventListener("focusin", schedule);
+  bar.addEventListener("focusout", () => queueMicrotask(schedule));
+  scroll.addEventListener("scroll", () => { hideTip(); updateScroll(); }, { passive: true });
+  const sizeObserver = new ResizeObserver(updateScroll);
+  sizeObserver.observe(end);
+  frames.forEach((frame) => sizeObserver.observe(frame));
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    schedule();
+  }).observe(bar);
+  document.addEventListener("visibilitychange", schedule);
+  motion.addEventListener("change", () => { if (motion.matches) setPlaying(false); });
+  preview.querySelector<HTMLElement>("[data-controls]")!.hidden = false;
+  setPlaying(playing);
+  positionScene();
+</script>

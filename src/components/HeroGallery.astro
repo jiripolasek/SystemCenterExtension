@@ -1,0 +1,132 @@
+---
+import { Image } from "astro:assets";
+import home from "../assets/hero-home.png";
+import wifi from "../assets/hero-wifi.png";
+import power from "../assets/hero-power.png";
+import sound from "../assets/hero-sound.png";
+
+const screens = [
+  { id: "home", label: "Home commands", image: home, alt: "Typing toggle on Command Palette Home finds Bluetooth, microphone mute, presentation mode, night light, and other System Center commands." },
+  { id: "wifi", label: "Wi-Fi", image: wifi, alt: "The Wi-Fi and network page shows connection details, VPN commands, and active adapters, with Local IP address selected." },
+  { id: "power", label: "Power", image: power, alt: "Battery and power controls show the three power modes, the current mode, battery charge, and Energy saver." },
+  { id: "sound", label: "Sound", image: sound, alt: "Volume and mixer controls show master volume, Volume up, Volume down, output and input devices, and the volume mixer." },
+];
+---
+
+<fieldset class="hero-figure hero-gallery" id="palette-gallery" aria-roledescription="carousel">
+  <legend>Command Palette screenshots</legend>
+  <div class="gallery-grid">
+    {[-1, 1].map(step => (
+      <button type="button" class="gallery-arrow" data-step={step} hidden
+              aria-label={step < 0 ? "Previous screenshot" : "Next screenshot"} aria-controls="gallery-track">
+        <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
+          <path d="m3.5 2.5 5.5 5.5-5.5 5.5z" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" />
+        </svg>
+      </button>
+    ))}
+    <div class="gallery-track" id="gallery-track" hidden></div>
+    {screens.map((screen, index) => (
+      <>
+        <input class="screen-choice" type="radio" name="hero-screen" id={'choose-' + screen.id}
+               aria-controls={'screenshot-' + screen.id} checked={index === 0} />
+        <label for={'choose-' + screen.id} style={{ "grid-column": index + 2 }}>{screen.label}</label>
+        <a id={'screenshot-' + screen.id} class="screenshot-link gallery-frame" href={screen.image.src}
+           aria-label={'Open the full-size ' + screen.label + ' screenshot'}>
+          <Image src={screen.image} alt={screen.alt} widths={[480, 800, 1200, screen.image.width]}
+                 sizes="(max-width: 600px) 92vw, (max-width: 760px) 34rem, (max-width: 1386px) 51vw, 44rem"
+                 format="webp" quality={90} loading={index === 0 ? "eager" : "lazy"} fetchpriority={index === 0 ? "high" : "auto"} />
+        </a>
+      </>
+    ))}
+    <span class="gallery-status" role="status"></span>
+  </div>
+</fieldset>
+
+<style>
+  .hero-gallery { margin: 0; padding: 0; border: 0; }
+  .gallery-grid { position: relative; display: grid; grid-template-columns: 1fr repeat(4, max-content) 1fr; }
+  legend, .screen-choice, .gallery-status {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+    clip-path: inset(50%); border: 0; white-space: nowrap;
+  }
+  .gallery-frame { display: none; grid-area: 1 / 1 / 2 / -1; }
+  .gallery-frame :global(img) { opacity: .9; }
+  .screen-choice:checked + label + .gallery-frame { display: block; }
+  .gallery-track {
+    grid-area: 1 / 1 / 2 / -1; position: relative; display: flex; min-width: 0; overflow-x: auto;
+    scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
+    border-radius: .75rem; box-shadow: 0 1.1rem 2.2rem #12233532;
+  }
+  .gallery-track > .gallery-frame { display: block; flex: 0 0 100%; min-width: 0; scroll-snap-align: start; box-shadow: none; }
+  .gallery-track > .gallery-frame:focus-visible { outline-offset: -3px; }
+  .gallery-arrow {
+    grid-area: 1 / 1 / 2 / -1; place-self: center end; position: relative; z-index: 1;
+    display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-inline: -.75rem; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: #f1f1f3;
+  }
+  .gallery-arrow::before {
+    content: ""; position: absolute; inset: .25rem; border-radius: inherit; background: #1c1e26;
+    box-shadow: 0 2px 6px #0004, inset 0 0 0 1px #ffffff18;
+  }
+  .gallery-arrow svg { position: relative; }
+  .gallery-arrow[data-step="-1"] { justify-self: start; }
+  .gallery-arrow[data-step="-1"] svg { transform: scaleX(-1); }
+  .gallery-arrow:hover::before { background: #30323b; }
+  .gallery-arrow:active::before { background: #15161c; }
+  .gallery-arrow:focus-visible { outline-offset: -2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .gallery-track { scroll-behavior: smooth; }
+  }
+  @media (forced-colors: active) {
+    .gallery-arrow::before { background: ButtonFace; border: 1px solid ButtonText; }
+  }
+  label {
+    grid-row: 2; justify-self: center; position: relative; display: grid; place-items: center;
+    min-height: 2.75rem; padding-inline: clamp(.55rem, 1.1vw, 1rem);
+    border-radius: .35rem; color: var(--muted); font-size: .85rem; font-weight: 500; cursor: pointer;
+  }
+  label:hover, .screen-choice:checked + label { color: var(--text); }
+  .screen-choice:checked + label::after {
+    content: ""; position: absolute; bottom: .28rem; width: 1.15rem; height: 2px; border-radius: 2px; background: var(--accent);
+  }
+  .screen-choice:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -2px; }
+</style>
+
+<script>
+  const gallery = document.querySelector<HTMLElement>("#palette-gallery")!;
+  const track = gallery.querySelector<HTMLElement>(".gallery-track")!;
+  const choices = Array.from(gallery.querySelectorAll<HTMLInputElement>(".screen-choice"));
+  const frames = Array.from(gallery.querySelectorAll<HTMLAnchorElement>(".gallery-frame"));
+  const announcement = gallery.querySelector<HTMLElement>(".gallery-status")!;
+  const scrollEvent = "onscrollend" in track ? "scrollend" : "scroll";
+  let active = Math.max(0, choices.findIndex(choice => choice.checked));
+  track.append(...frames);
+  track.hidden = false;
+
+  function mark(index: number) {
+    if (active !== index) {
+      announcement.textContent = `${choices[index].labels![0].textContent}, ${index + 1} of ${frames.length}`;
+    }
+    active = index;
+    choices[index].checked = true;
+    frames.forEach((frame, i) => { frame.inert = i !== index; });
+  }
+  function goTo(index: number, animate = false) {
+    track.scrollTo({ left: frames[index].offsetLeft, behavior: animate ? "auto" : "instant" });
+    mark(index);
+  }
+  choices.forEach((choice, index) => choice.addEventListener("change", () => goTo(index)));
+  gallery.querySelectorAll<HTMLButtonElement>(".gallery-arrow").forEach(button => {
+    const step = Number(button.dataset.step);
+    button.addEventListener("click", () => {
+      const index = (active + step + frames.length) % frames.length;
+      goTo(index, scrollEvent === "scrollend" && Math.abs(index - active) === 1);
+    });
+    button.hidden = false;
+  });
+  track.addEventListener(scrollEvent, () => {
+    const index = Math.round(track.scrollLeft / track.getBoundingClientRect().width);
+    mark(Math.max(0, Math.min(index, frames.length - 1)));
+  }, { passive: true });
+  goTo(active);
+</script>

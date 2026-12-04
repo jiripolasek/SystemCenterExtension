@@ -1,0 +1,450 @@
+---
+import artwork from "../assets/palette-icons.png";
+import Icon from "./Icon.astro";
+---
+
+<dialog id="dock-palette" aria-label="Command Palette preview" aria-describedby="dock-coach-text"
+        style={{ "--preview-icons": `url("${artwork.src}")` }}>
+  <div class="palette-window" data-window>
+    <div class="search-bar">
+      <button type="button" class="native-button" data-back aria-label="Back to previous commands" hidden><Icon name="back" size={16} /></button>
+      <span class="glyph page-icon" data-page-icon aria-hidden="true"></span>
+      <input type="search" data-search aria-label="Search example commands" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="results" data-results>
+      <div data-groups></div>
+      <p class="empty" role="status" data-empty hidden>No matching commands</p>
+    </div>
+    <div class="command-bar">
+      <span data-page-name></span>
+      <button type="button" class="native-button primary" data-primary></button>
+      <button type="button" class="native-button more" data-more-commands aria-label="More commands" aria-expanded="false" aria-controls="dock-context" hidden>&hellip;</button>
+    </div>
+    <div id="dock-context" class="context" role="group" aria-label="More commands" hidden></div>
+  </div>
+
+  <aside class="dock-coach" aria-label="Dock teaching tip">
+    <Icon name="dock" size={20} />
+    <div>
+      <strong data-coach-heading>Dock preview</strong>
+      <p id="dock-coach-text" aria-live="polite">Add a whole band or pin a single command to your Dock.</p>
+      <a href="#dock-bands" data-guide>See all Dock items <Icon name="arrow" size={15} /></a>
+    </div>
+    <button type="button" class="coach-close" data-close aria-label="Close preview">&times;</button>
+  </aside>
+
+  <template data-group-template><section><p class="group-name"></p><ul></ul></section></template>
+  <template data-row-template>
+    <li><button type="button" class="result">
+      <span class="glyph" aria-hidden="true"></span>
+      <span class="labels"><span class="result-title"></span><span class="subtitle"></span></span>
+      <span class="tags"></span>
+    </button></li>
+  </template>
+  <template data-menu-template><button type="button" class="menu-action"><span class="glyph" aria-hidden="true"></span><span></span></button></template>
+  <template data-tag-template><span class="tag"><span class="glyph" aria-hidden="true"></span><span></span></span></template>
+</dialog>
+
+<style>
+  #dock-palette {
+    position: fixed;
+    inset: auto;
+    width: min(500px, calc(100% - 16px));
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    color: var(--text);
+    font: 400 14px/1.45 var(--font-body);
+  }
+  #dock-palette[open] { display: flex; flex-direction: column; gap: 10px; }
+  #dock-palette::backdrop { background: rgb(12 18 26 / 8%); }
+  .palette-window, .dock-coach { border-radius: 8px; box-shadow: 0 8px 26px #0003, 0 2px 6px #0002; }
+  .palette-window {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: 560px;
+    min-height: 0;
+    overflow: hidden;
+    color-scheme: dark;
+    color: #fafafa;
+    background: var(--dock-background);
+    border: 1px solid #494b4e;
+  }
+  .search-bar, .command-bar { display: flex; align-items: center; flex: none; }
+  .search-bar { gap: 6px; min-height: 56px; padding: 8px 12px 8px 20px; }
+  .search-bar:has([data-back]:not([hidden])) { padding-left: 4px; }
+  .search-bar input {
+    flex: 1; width: 0; min-width: 0; padding: 4px 0; border: 0; outline: none;
+    appearance: none; color: inherit; caret-color: currentColor; background: transparent; font: inherit;
+  }
+  .search-bar input::placeholder { opacity: 1; color: #ceced0; }
+  .native-button, .coach-close {
+    min-height: 32px; padding: 4px 8px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit;
+  }
+  .native-button:hover, .native-button:focus-visible, .context button:hover { background: #ffffff10; }
+  .native-button:focus-visible, .result:focus-visible, .context button:focus-visible { outline: 2px solid #b7dafa; outline-offset: -2px; }
+  .glyph {
+    --size: 20px;
+    display: block; flex: none; width: var(--size); height: var(--size);
+    background: var(--preview-icons) 0 calc(-1 * var(--size) * var(--icon-row)) / var(--size) auto no-repeat;
+  }
+  .results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-block: 1px solid #404247; scrollbar-width: thin; scrollbar-color: #727478 transparent; }
+  .group-name { display: flex; align-items: flex-end; height: 28px; padding: 0 12px 2px; color: #ceced0; font-size: 12px; }
+  .empty { margin: 14px 12px; color: #ceced0; }
+  .results ul { list-style: none; margin: 0; padding: 0; }
+  .results li { padding-block: 2px; }
+  .result {
+    display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; column-gap: 12px;
+    width: 100%; height: 40px; padding: 0 8px 0 12px; border: 0; border-radius: 4px;
+    background: transparent; color: inherit; font: inherit; letter-spacing: .012em; text-align: left;
+  }
+  .result > .glyph { justify-self: center; }
+  .result:hover { background: #ffffff0a; }
+  .result[data-selected] { background: #ffffff10; }
+  .labels { display: flex; align-items: baseline; gap: 12px; min-width: 0; overflow: hidden; }
+  .result-title, .subtitle, [data-page-name], .primary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .result-title { flex: 0 0 auto; max-width: 100%; }
+  .subtitle { color: #ceced0; }
+  .tags { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 235px; overflow: hidden; }
+  .tag { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 2px 5px; border-radius: 4px; background: #ffffff12; color: #e2e2e3; font-size: 11px; white-space: nowrap; }
+  .tag .glyph { --size: 12px; }
+  .command-bar { gap: 4px; min-height: 44px; padding: 4px 8px; }
+  [data-page-name] { flex: 1; padding-inline: 8px; }
+  .primary { max-width: 55%; }
+  .more { flex: none; width: 32px; font-size: 18px; }
+  .context { position: absolute; right: 6px; bottom: 42px; max-width: calc(100% - 12px); padding: 3px; border: 1px solid #515359; border-radius: 6px; background: color-mix(in srgb, var(--dock-background), white 4%); box-shadow: 0 4px 14px #0005; }
+  .menu-action { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 12px; border: 0; border-radius: 3px; background: transparent; color: inherit; text-align: left; }
+  .menu-action .glyph { --size: 16px; }
+  .menu-action[data-separator] { border-top: 1px solid #ffffff20; margin-top: 3px; }
+  .dock-coach {
+    position: relative; display: flex; align-self: flex-start; align-items: flex-start; gap: 10px;
+    width: max-content; max-width: min(100%, 360px); flex: none; padding: 12px 10px 12px 14px;
+    border: 1px solid var(--line); background: var(--surface);
+  }
+  #dock-palette[data-end] .dock-coach { align-self: flex-end; }
+  .dock-coach::before {
+    content: ""; position: absolute; top: -5px; left: 21px; width: 8px; height: 8px; transform: rotate(45deg);
+    background: var(--surface); border: solid var(--line); border-width: 1px 0 0 1px;
+  }
+  #dock-palette[data-end] .dock-coach::before { left: auto; right: 21px; }
+  #dock-palette:has([data-window][hidden]) .dock-coach::before { display: none; }
+  .dock-coach > :first-child { flex: none; margin-top: 1px; color: var(--accent); }
+  .dock-coach strong { font-weight: 600; }
+  .dock-coach p { margin-block: 2px; }
+  .dock-coach a { display: inline-flex; gap: 5px; align-items: center; min-height: 24px; color: var(--accent); font-weight: 600; }
+  .dock-coach a :global(svg) { transform: rotate(90deg); }
+  .coach-close { flex: none; min-height: 28px; width: 28px; margin: -4px -3px 0 0; padding: 0; color: var(--muted); font-size: 20px; }
+  .coach-close:hover { background: var(--hero); }
+  @media (max-width: 440px) {
+    .result { column-gap: 8px; padding-left: 7px; }
+    .tags { max-width: 35vw; }
+  }
+  @media (max-height: 420px) {
+    .command-bar, .search-bar { min-height: 36px; padding-block: 2px; }
+    .dock-coach { padding-block: 6px; }
+  }
+</style>
+
+<script>
+  import { previewPages, type PreviewPage, type PreviewRow } from "../data/dock-palette";
+  import { createDesktopDemo, iconRows, languageLabel, onDock, trayApps, trayOverflowLabel } from "../data/hero-dock";
+  import { paletteIconRow, type PaletteIcon } from "../data/palette-icons";
+  import { paletteCommands } from "../data/dock";
+
+  const preview = document.querySelector<HTMLElement>("#dock-preview")!;
+  const bar = preview.querySelector<HTMLElement>("[data-bar]")!;
+  const dialog = preview.querySelector<HTMLDialogElement>("#dock-palette")!;
+  const find = <T extends HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!;
+  const panel = find("[data-window]");
+  const search = find<HTMLInputElement>("[data-search]");
+  const groups = find("[data-groups]");
+  const results = find("[data-results]");
+  const empty = find("[data-empty]");
+  const back = find<HTMLButtonElement>("[data-back]");
+  const close = find<HTMLButtonElement>("[data-close]");
+  const primary = find<HTMLButtonElement>("[data-primary]");
+  const more = find<HTMLButtonElement>("[data-more-commands]");
+  const context = find("#dock-context");
+  const guide = find<HTMLAnchorElement>("[data-guide]");
+  const coachTitle = find("[data-coach-heading]");
+  const coachText = find("#dock-coach-text");
+  const invitation = coachText.textContent;
+  const notes = new Map(paletteCommands.map((command) => [command.title, command.description]));
+  const rows = new Map<HTMLButtonElement, PreviewRow>();
+  const trail: string[] = [];
+  const demo = createDesktopDemo();
+  let pages: Record<string, PreviewPage> = {};
+  let current = "home";
+  let selected: HTMLButtonElement | undefined;
+  let trigger: HTMLAnchorElement | null = null;
+  let focusSearch = true;
+  let followingGuide = false;
+
+  function clone(template: HTMLTemplateElement) {
+    return template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+  }
+  const groupTemplate = find<HTMLTemplateElement>("[data-group-template]");
+  const rowTemplate = find<HTMLTemplateElement>("[data-row-template]");
+  const menuTemplate = find<HTMLTemplateElement>("[data-menu-template]");
+  const tagTemplate = find<HTMLTemplateElement>("[data-tag-template]");
+
+  function setIcon(element: HTMLElement, icon: PaletteIcon) {
+    element.style.setProperty("--icon-row", String(paletteIconRow(icon)));
+  }
+  function hideMenu() {
+    context.hidden = true;
+    more.setAttribute("aria-expanded", "false");
+  }
+  function select(button?: HTMLButtonElement) {
+    selected?.removeAttribute("data-selected");
+    selected = button;
+    selected?.setAttribute("data-selected", "");
+    const item = button && rows.get(button);
+    primary.hidden = !item;
+    primary.textContent = item?.action || item?.title || "";
+    more.hidden = !item?.more?.length;
+    hideMenu();
+  }
+  function makeRow(item: PreviewRow) {
+    const li = clone(rowTemplate);
+    const button = li.querySelector("button")!;
+    rows.set(button, item);
+    setIcon(li.querySelector<HTMLElement>(".glyph")!, item.icon);
+    li.querySelector(".result-title")!.textContent = item.title;
+    li.querySelector(".subtitle")!.textContent = item.subtitle ?? "";
+    button.title = [item.title, item.subtitle].filter(Boolean).join(" - ");
+    const tags = li.querySelector(".tags")!;
+    const visible = item.tags?.slice(0, 3) ?? [];
+    if (item.tags && item.tags.length > 3) visible.push({ text: "+" + (item.tags.length - 3) });
+    for (const tag of visible) {
+      const badge = clone(tagTemplate);
+      const glyph = badge.firstElementChild as HTMLElement;
+      if (tag.icon) setIcon(glyph, tag.icon);
+      else glyph.hidden = true;
+      badge.lastElementChild!.textContent = tag.text;
+      tags.append(badge);
+    }
+    return li;
+  }
+  function filter() {
+    const query = search.value.trim().toLowerCase();
+    const fragment = document.createDocumentFragment();
+    rows.clear();
+    for (const group of pages[current].groups ?? []) {
+      const matching = group.rows.filter((item) => [item.title, item.subtitle, ...(item.tags ?? []).map((tag) => tag.text)]
+        .some((value) => value?.toLowerCase().includes(query)));
+      if (!matching.length) continue;
+      const section = clone(groupTemplate);
+      const heading = section.querySelector("p")!;
+      heading.hidden = !group.title;
+      heading.textContent = group.title;
+      const list = section.querySelector("ul")!;
+      list.setAttribute("aria-label", group.title || pages[current].title);
+      list.append(...matching.map(makeRow));
+      fragment.append(section);
+    }
+    groups.replaceChildren(fragment);
+    empty.hidden = rows.size > 0;
+    results.scrollTop = 0;
+    select(rows.keys().next().value);
+  }
+  function teach(title: string, text: string, band?: string) {
+    coachTitle.textContent = title;
+    coachText.textContent = text;
+    guide.hash = band ? "dock-band-" + band : "dock-bands";
+  }
+  function showPage(id: string) {
+    current = id;
+    const page = pages[id];
+    panel.hidden = !!page.receipt;
+    if (page.receipt) {
+      teach(page.title, page.receipt, page.band);
+      return;
+    }
+    teach("Dock preview", invitation, page.band);
+    find("[data-page-name]").textContent = page.title;
+    setIcon(find("[data-page-icon]"), page.icon);
+    search.placeholder = page.search!;
+    search.value = "";
+    back.hidden = !trail.length;
+    filter();
+  }
+  function focusPage() {
+    const control = panel.hidden || !focusSearch ? close : search;
+    control.focus({ preventScroll: true });
+  }
+  function readPages() {
+    const scene = bar.querySelector<HTMLElement>("[data-scene]:not([hidden])")!;
+    return previewPages(scene.dataset.scene!, demo);
+  }
+  function syncDock() {
+    for (const app of trayApps) {
+      for (const slot of bar.querySelectorAll<HTMLElement>('[data-tray-slot="' + app.icon + '"]')) {
+        slot.hidden = !onDock(demo, app.icon);
+      }
+    }
+    for (const overflow of bar.querySelectorAll<HTMLAnchorElement>('[data-page="tray-overflow"]')) {
+      overflow.ariaLabel = trayOverflowLabel(demo);
+    }
+    for (const language of bar.querySelectorAll<HTMLAnchorElement>('[data-band="language"]')) {
+      language.ariaLabel = languageLabel(demo);
+      language.querySelector<HTMLElement>(".dock-icon")!.style.setProperty("--row", String(iconRows[demo.layout.icon]));
+    }
+  }
+  function activate(button = selected) {
+    if (!button) return;
+    select(button);
+    run(rows.get(button)!);
+  }
+  function run(item: PreviewRow) {
+    if (item.change) {
+      const feedback = item.change();
+      pages = readPages();
+      syncDock();
+      setIcon(find("[data-page-icon]"), pages[current].icon);
+      filter();
+      teach(item.title, feedback, pages[current].band);
+      focusPage();
+      return;
+    }
+    const next = item.target && pages[item.target];
+    if (next && item.target) {
+      if (next.receipt) {
+        teach(next.title, next.receipt, next.band);
+        return;
+      }
+      const discovery = (id: string) => id === "bluetooth" || id === "bluetooth-nearby";
+      if (!(discovery(current) && discovery(item.target))) trail.push(current);
+      showPage(item.target);
+      focusPage();
+    } else {
+      teach(item.title, notes.get(item.title) || item.subtitle || invitation, pages[current].band);
+    }
+  }
+  function openMenu() {
+    const actions = selected && rows.get(selected)?.more;
+    if (!actions?.length) return;
+    context.replaceChildren(...actions.map((action, index) => {
+      const button = clone(menuTemplate);
+      button.dataset.index = String(index);
+      setIcon(button.firstElementChild as HTMLElement, action.icon);
+      button.lastElementChild!.textContent = action.title;
+      button.toggleAttribute("data-separator", !!action.separator);
+      return button;
+    }));
+    context.hidden = false;
+    more.setAttribute("aria-expanded", "true");
+    context.querySelector("button")!.focus();
+  }
+  function place() {
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const view = window.visualViewport;
+    const left = view?.offsetLeft ?? 0;
+    const top = view?.offsetTop ?? 0;
+    const width = view?.width ?? document.documentElement.clientWidth;
+    const height = view?.height ?? window.innerHeight;
+    const panelWidth = Math.min(500, width - 16);
+    const center = rect.left + rect.width / 2;
+    const x = Math.max(left + 8, Math.min(center - panelWidth / 2, left + width - panelWidth - 8));
+    const y = Math.max(top + 8, Math.min(rect.bottom + 5, top + height - 220));
+    dialog.style.left = x + "px";
+    dialog.style.top = y + "px";
+    dialog.style.width = panelWidth + "px";
+    dialog.style.maxHeight = (top + height - y - 8) + "px";
+    dialog.toggleAttribute("data-end", center > left + width / 2);
+  }
+  function plainClick(event: MouseEvent) {
+    return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+  }
+  if (typeof dialog.showModal === "function") {
+    for (const link of bar.querySelectorAll("a")) {
+      link.setAttribute("aria-haspopup", "dialog");
+      link.setAttribute("aria-controls", dialog.id);
+    }
+    preview.querySelector<HTMLElement>("[data-invitation]")!.hidden = false;
+    bar.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element) || !plainClick(event)) return;
+      const link = event.target.closest<HTMLAnchorElement>("a.dock-item");
+      if (!link || dialog.open) return;
+      event.preventDefault();
+      trigger = link;
+      followingGuide = false;
+      trail.length = 0;
+      pages = readPages();
+      showPage(link.dataset.page ?? link.dataset.band ?? "home");
+      focusSearch = !panel.hidden && (event.detail === 0 || !window.matchMedia("(pointer: coarse)").matches);
+      search.autofocus = focusSearch;
+      close.autofocus = !focusSearch;
+      place();
+      dialog.showModal();
+      focusPage();
+    });
+  }
+  search.addEventListener("input", filter);
+  groups.addEventListener("click", (event) => {
+    const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>("button.result");
+    if (button) activate(button);
+  });
+  groups.addEventListener("focusin", (event) => {
+    if (event.target instanceof HTMLButtonElement) select(event.target);
+  });
+  back.addEventListener("click", () => { showPage(trail.pop()!); focusPage(); });
+  primary.addEventListener("click", () => activate());
+  more.addEventListener("click", () => { if (context.hidden) openMenu(); else hideMenu(); });
+  context.addEventListener("click", (event) => {
+    const button = event.target instanceof Element && event.target.closest("button");
+    if (!button || !selected) return;
+    const item = rows.get(selected)!;
+    const action = item.more?.[Number(button.dataset.index)];
+    if (!action) return;
+    hideMenu();
+    more.focus();
+    run({ ...action, subtitle: item.title });
+  });
+  close.addEventListener("click", () => dialog.close());
+  let pressedOutside = false;
+  dialog.addEventListener("pointerdown", (event) => { pressedOutside = event.target === dialog; });
+  dialog.addEventListener("click", (event) => { if (pressedOutside && event.target === dialog) dialog.close(); });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (!context.hidden && !panel.hidden) { hideMenu(); more.focus(); }
+      else dialog.close();
+      return;
+    }
+    if (panel.hidden) return;
+    if (event.ctrlKey && event.key.toLowerCase() === "k" && !more.hidden) { event.preventDefault(); openMenu(); return; }
+    const onSearch = event.target === search;
+    if (!rows.size || (!onSearch && !(event.target instanceof HTMLButtonElement && rows.has(event.target)))) return;
+    if (onSearch && event.key === "Enter") { event.preventDefault(); activate(); return; }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const buttons = Array.from(rows.keys());
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const index = onSearch ? (direction === 1 ? 0 : buttons.length - 1) : buttons.indexOf(event.target as HTMLButtonElement) + direction;
+      buttons[(index + buttons.length) % buttons.length].focus();
+    }
+  });
+  guide.addEventListener("click", (event) => {
+    if (!plainClick(event)) return;
+    followingGuide = true;
+    dialog.close();
+    const target = document.getElementById(guide.hash.slice(1));
+    if (target instanceof HTMLInputElement) target.checked = true;
+    target?.focus({ preventScroll: true });
+  });
+  dialog.addEventListener("close", () => {
+    if (!followingGuide) trigger?.focus({ preventScroll: true });
+    trigger = null;
+  });
+  window.addEventListener("resize", place);
+  window.addEventListener("scroll", place, { passive: true });
+  window.visualViewport?.addEventListener("resize", place);
+  window.visualViewport?.addEventListener("scroll", place);
+</script>

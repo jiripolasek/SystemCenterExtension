@@ -1,0 +1,72 @@
+---
+import Icon from "../components/Icon.astro";
+import ThemeControl from "../components/ThemeControl.astro";
+import ThemeScript from "../components/ThemeScript.astro";
+import { site, withBase } from "../data/site";
+import "@fontsource-variable/sora";
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+  path?: string;
+}
+
+const { title = "System Center for Command Palette", description = site.description, path = "" } = Astro.props;
+const canonical = new URL(withBase(path), Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#101721" />
+    <meta name="color-scheme" content="light dark" />
+    <ThemeScript />
+    <title>{title}</title>
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href={withBase("logo.svg")} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+  </head>
+  <body id="top">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href={withBase()} aria-label="System Center home">
+          <img src={withBase("logo.svg")} alt="" width="40" height="40" />
+          <span>System Center<small>by Ji&#345;&#237; Pol&#225;&#353;ek</small></span>
+        </a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a href={withBase("#controls")}>Controls</a>
+          <a href={withBase("#setup")}>Setup</a>
+          <a href={withBase("privacy/")} aria-current={path === "privacy/" ? "page" : undefined}>Privacy</a>
+        </nav>
+        <ThemeControl />
+      </div>
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="wrap site-footer">
+      <div class="footer-top">
+        <a class="brand" href={withBase()}><img src={withBase("logo.svg")} alt="" width="32" height="32" /><span>System Center</span></a>
+        <p>Windows controls for PowerToys Command Palette.</p>
+        <a class="text-link" href="#top">Back to top <Icon name="external" size={16} /></a>
+      </div>
+      <div class="footer-bottom">
+        <p>Made by <a href={site.author}>Ji&#345;&#237; Pol&#225;&#353;ek</a> <span class="footer-dot">/</span> Free &amp; open source</p>
+        <nav aria-label="Footer navigation">
+          <a href={site.repository ?? site.authorGitHub}>GitHub</a>
+          {site.repository && <a href={`${site.repository}/releases`}>Releases</a>}
+          <a href={withBase("#setup")}>Setup</a>
+          <a href="mailto:support@jiripolasek.com">Support</a>
+          <a href={withBase("privacy/")}>Privacy</a>
+          <a href={site.author}>jiripolasek.com <Icon name="external" size={13} /></a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

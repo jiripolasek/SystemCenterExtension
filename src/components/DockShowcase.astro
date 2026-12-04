@@ -1,0 +1,298 @@
+---
+import { Image } from "astro:assets";
+import dockIcons from "../assets/dock-icons.png";
+import powerModes from "../assets/power-mode-search.png";
+import { bandGroups, iconRow, individualItems, paletteCommands } from "../data/dock";
+
+const bands = bandGroups.flatMap((group) => group.bands);
+const iconStyle = { "--dock-icons": `url("${dockIcons.src}")` };
+// The checked radio reveals its corresponding description.
+const selectedPanels = bands.map(({ id }) =>
+  `#controls:has(#dock-band-${id}:checked) #dock-detail-${id}`
+).join(",\n");
+---
+
+<section id="controls" class="wrap section showcase-section" aria-labelledby="dock-bands" style={iconStyle}>
+  <h2 id="dock-bands" tabindex="-1">Dock band and items</h2>
+  <p class="showcase-intro">Choose from {bands.length} built-in bands in the Dock's <strong>Add band</strong> menu, or use <strong>Pin to Dock</strong> on an individual item.</p>
+  <div class="band-layout">
+    <fieldset class="band-picker">
+      <legend class="visually-hidden">Select a Dock band</legend>
+      <div class="band-groups">
+        {bandGroups.map((group) => (
+          <section class="band-group" aria-labelledby={`dock-group-${group.bands[0].id}`}>
+            <h3 id={`dock-group-${group.bands[0].id}`}>{group.title}</h3>
+            <div class="band-choices">
+              {group.bands.map((band) => (
+                <label class="band-choice">
+                  <input class="visually-hidden" type="radio" name="dock-band" id={`dock-band-${band.id}`} aria-controls={`dock-detail-${band.id}`} checked={band === bands[0]} />
+                  <span class="dock-glyph" style={{ "--icon-row": iconRow(band.icon) }} aria-hidden="true"></span>
+                  <span>{band.title}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </fieldset>
+
+    <div class="band-information" aria-live="polite" aria-atomic="true">
+      {bands.map((band) => (
+        <div class="band-detail" id={`dock-detail-${band.id}`}>
+          <h3 class="selected-band">
+            <span class="dock-glyph" style={{ "--icon-row": iconRow(band.icon) }} aria-hidden="true"></span>
+            {band.title}
+          </h3>
+          <dl>
+            <div><dt>On the Dock</dt><dd>{band.description}</dd></div>
+            <div>
+              <dt>From Command Palette Home</dt>
+              <dd><strong>{band.home}</strong><p class="pin-note">{band.note ?? "Choose this item in Add band."}</p></dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <details class="individual-items">
+    <summary><h3 id="individual-items-title">Individual Dock items</h3></summary>
+    <ul class="pin-index">
+      {individualItems.map((item) => (
+        <li>
+          <details name="individual-dock-item">
+            <summary>
+              <span class="dock-glyph" style={{ "--icon-row": iconRow(item.icon) }} aria-hidden="true"></span>
+              <span>{item.title}</span>
+            </summary>
+            <div class="pin-details">
+              <p>{item.description}</p>
+              <p>From Home &middot; <strong>{item.home}</strong></p>
+              {item.note && <p>{item.note}</p>}
+            </div>
+          </details>
+        </li>
+      ))}
+    </ul>
+  </details>
+</section>
+
+<section id="palette-commands" class="wrap section palette-showcase" aria-labelledby="other-commands" style={iconStyle}>
+  <div class="palette-intro">
+    <h2 id="other-commands">Palette commands</h2>
+    <p class="showcase-intro">Search for these commands directly from Command Palette Home. Available results depend on your hardware and enabled providers.</p>
+  </div>
+  <ul class="command-index">
+    {paletteCommands.map((command) => (
+      <li>
+        <span class="dock-glyph" style={{ "--icon-row": iconRow(command.icon) }} aria-hidden="true"></span>
+        <div>
+          <strong class="command-name">{command.title}</strong>
+          <p>{command.description}</p>
+        </div>
+      </li>
+    ))}
+  </ul>
+  <figure class="example">
+    <a class="screenshot-link" href={powerModes.src} aria-label="Open the full-size power mode search screenshot">
+      <Image src={powerModes} alt="Home search results for Set power mode show Best performance marked Current, followed by Balanced and Best power efficiency." widths={[480, 800, 1200]} sizes="(max-width: 760px) 92vw, 25rem" format="webp" loading="lazy" />
+    </a>
+    <figcaption>Try <strong>Set power mode</strong> on Command Palette Home to see which mode is active.</figcaption>
+  </figure>
+</section>
+
+<script>
+  function selectLinkedBand() {
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target instanceof HTMLInputElement && target.name === "dock-band") target.checked = true;
+  }
+  selectLinkedBand();
+  window.addEventListener("hashchange", selectLinkedBand);
+</script>
+<style is:inline set:html={`${selectedPanels} { display: block; }`}></style>
+<style>
+  .showcase-section { padding-bottom: 0; }
+  .showcase-intro { max-width: 68ch; margin-top: .8rem; color: var(--muted); }
+  .showcase-intro strong { font-weight: 620; }
+  .band-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2.7fr) minmax(15rem, 1fr);
+    gap: clamp(2rem, 4vw, 4rem);
+    margin-top: clamp(1.75rem, 3vw, 2.75rem);
+  }
+  .band-picker {
+    --band-surface: color-mix(in srgb, var(--surface) 96%, white);
+    --band-raised-surface: color-mix(in srgb, var(--surface) 90%, white);
+    --band-shadow-key: light-dark(#12223624, #00000047);
+    --band-shadow-ambient: light-dark(#1222361a, #00000038);
+    min-width: 0; margin: 0; padding: 0; border: 0;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+  .band-groups { columns: 12.5rem 3; column-gap: clamp(.85rem, 1.6vw, 1.45rem); }
+  .band-group { break-inside: avoid; padding-bottom: 1.3rem; }
+  .band-group h3 { margin-bottom: .65rem; }
+  .band-choices { display: grid; gap: .5rem; }
+  .band-choice {
+    --elevation: 0 1px 2px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-height: 2.875rem;
+    padding: .5rem .875rem;
+    border: 1px solid light-dark(transparent, #ffffff08);
+    border-top-color: light-dark(transparent, #ffffff16);
+    border-radius: .5rem;
+    background-color: var(--band-surface);
+    box-shadow: 0 0 2px var(--band-shadow-ambient), var(--elevation) var(--band-shadow-key);
+    font-size: 1rem;
+    font-weight: 520;
+    line-height: 1.35;
+    cursor: pointer;
+  }
+  .band-choice .dock-glyph { color: var(--muted); font-size: 1.25rem; }
+  .band-choice input { inset-block-start: 0; inset-inline-start: 0; margin: 0; scroll-margin-block-start: 2rem; }
+  .band-choice:has(:checked) {
+    --elevation: 0 2px 4px;
+    background-color: color-mix(in srgb, var(--band-surface) 92%, var(--accent));
+  }
+  .band-choice:has(:checked)::before {
+    content: ""; position: absolute; inset-inline-start: 0; inset-block: 0; margin-block: auto;
+    width: 3px; height: 1.125rem; border-radius: 2px; background: var(--accent);
+  }
+  .band-choice:has(:checked) .dock-glyph { color: var(--accent); }
+  @media (hover: hover) {
+    .band-choice:hover { --elevation: 0 4px 8px; --band-surface: var(--band-raised-surface); }
+  }
+  .band-choice:has(:focus-visible) {
+    --elevation: 0 4px 8px;
+    --band-surface: var(--band-raised-surface);
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .band-choice:active { --elevation: 0 0 1px; --band-surface: var(--surface); }
+  .dock-glyph {
+    display: inline-block;
+    flex: none;
+    width: 1em;
+    height: 1em;
+    background: currentColor;
+    font-size: 1.38rem;
+    mask-image: var(--dock-icons);
+    mask-size: 100% auto;
+    mask-position: 0 calc(-1em * var(--icon-row));
+    mask-repeat: no-repeat;
+  }
+  .band-information { min-width: 0; padding-left: clamp(1.5rem, 2.8vw, 2.6rem); border-left: 1px solid var(--line); }
+  .band-detail { display: none; }
+  .selected-band { display: flex; align-items: center; gap: .65rem; font-size: clamp(1.3rem, 1.8vw, 1.65rem); }
+  .selected-band .dock-glyph { color: var(--accent); font-size: 1.65rem; }
+  .band-detail dl { margin: 1.25rem 0 0; }
+  .band-detail dl > div + div { margin-top: 1.3rem; }
+  .band-detail dt { margin-bottom: .3rem; color: var(--muted); font-size: .875rem; font-weight: 600; }
+  .band-detail dd { margin: 0; line-height: 1.55; }
+  .band-detail dd strong { color: var(--accent); font-weight: 620; }
+  .pin-note { margin-top: .35rem; color: var(--muted); font-size: .9rem; }
+
+  .individual-items { margin-top: clamp(1.75rem, 3vw, 2.75rem); border-block: 1px solid var(--line); }
+  .individual-items h3 { font-size: 1.25rem; }
+  .pin-index, .command-index {
+    display: grid;
+    column-gap: clamp(1rem, 2.4vw, 2rem);
+    list-style: none;
+    padding: 0;
+  }
+  .pin-index {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+    margin: .25rem 0 .65rem;
+  }
+  .pin-index li, .command-index li { min-width: 0; border-top: 1px solid var(--line); }
+  .individual-items summary {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    min-height: 2.85rem;
+    padding: .5rem .15rem;
+    font-weight: 520;
+    line-height: 1.35;
+    list-style: none;
+    cursor: pointer;
+  }
+  .individual-items > summary { min-height: 3.25rem; }
+  .individual-items summary::-webkit-details-marker { display: none; }
+  .individual-items summary::after {
+    content: "";
+    flex: none;
+    width: .43rem;
+    height: .43rem;
+    margin-inline: auto .35rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+  }
+  details[open] > summary, .individual-items summary:hover { color: var(--accent); }
+  details[open] > summary::after { transform: rotate(45deg); }
+  .pin-index .dock-glyph { font-size: 1.15rem; }
+  .pin-details { padding: .1rem .25rem .9rem 1.85rem; line-height: 1.5; }
+  .pin-details p + p { margin-top: .4rem; color: var(--muted); font-size: .9375rem; }
+  .pin-details strong { color: var(--text); font-weight: 620; }
+
+  .palette-showcase {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 25rem);
+    align-items: center;
+    column-gap: clamp(2rem, 5vw, 4rem);
+  }
+  .palette-intro { grid-area: 1 / 1; }
+  .example { grid-area: 1 / 2; }
+  .example .screenshot-link { padding: .6rem; border: 1px solid var(--line); background: var(--hero); }
+  .example figcaption { margin-top: .55rem; }
+  .command-index {
+    grid-area: 2 / 1 / auto / -1;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+    margin: clamp(1.75rem, 3vw, 2.75rem) 0 0;
+  }
+  .command-index li {
+    display: flex;
+    align-items: flex-start;
+    gap: .7rem;
+    padding: .9rem 0 1.1rem;
+  }
+  .command-index .dock-glyph { margin-top: .12rem; color: var(--accent); font-size: 1.25rem; }
+  .command-name { display: block; font-size: 1rem; font-weight: 620; line-height: 1.4; }
+  .command-index p { margin-top: .2rem; color: var(--muted); font-size: .9375rem; line-height: 1.5; }
+  @media (max-width: 66rem) {
+    .band-layout { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+    .band-information { padding: 1.2rem 0 0; border: 0; border-top: 1px solid var(--line); }
+    .band-detail dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-top: .85rem; }
+    .band-detail dl > div + div { margin: 0; }
+  }
+  @media (max-width: 48rem) {
+    .palette-showcase { display: block; }
+    .example { max-width: 34rem; margin: 2rem auto 0; }
+  }
+  @media (max-width: 30rem) {
+    .band-groups { columns: 1; }
+    .band-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .band-choice { gap: .45rem; padding-inline: .625rem .5rem; font-size: .9375rem; }
+    .band-detail dl { grid-template-columns: 1fr; gap: .8rem; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .band-choice { transition: box-shadow 140ms ease-out, background-color 140ms ease-out; }
+    .individual-items summary::after { transition: transform 140ms; }
+  }
+  @media (forced-colors: active) {
+    .band-choice { border-color: ButtonText; }
+    .band-choice:has(:checked), .band-choice:has(:focus-visible) { border-color: Highlight; outline-color: Highlight; }
+    .band-choice .dock-glyph { forced-color-adjust: none; color: ButtonText; }
+    .band-choice:has(:checked) .dock-glyph { color: Highlight; }
+    .band-choice:has(:checked)::before { forced-color-adjust: none; background: Highlight; }
+  }
+</style>

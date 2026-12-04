@@ -1,0 +1,13 @@
+---
+import Icon from "../components/Icon.astro";
+import { Content as PrivacyPolicy } from "../content/privacy.md";
+import { withBase } from "../data/site";
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="Privacy Policy | System Center for Command Palette" description="How System Center uses Windows device information, when it contacts a public IP provider, and how to manage your preferences." path="privacy/">
+  <article class="document wrap">
+    <a class="text-link document-back" href={withBase()}><Icon name="back" size={16} /> Back to System Center</a>
+    <PrivacyPolicy />
+  </article>
+</Layout>
