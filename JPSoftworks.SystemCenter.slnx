@@ -1,0 +1,29 @@
+<Solution>
+  <Configurations>
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/Apps/">
+    <Project Path="src/SystemCenterExtension/JPSoftworks.SystemCenter.csproj" Id="79f86de5-70b1-4ec1-9832-df428b55e466">
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/Publishing/">
+    <Project Path="src/SystemCenterExtension.Package/JPSoftworks.SystemCenter.Package.wapproj" Type="c7167f0d-bc9f-4e6e-afe1-012c56b48db5" Id="90a01761-7e58-4e51-833f-ac49cf407b0c">
+      <Deploy />
+    </Project>
+  </Folder>
+  <Folder Name="/Tests/">
+    <File Path="tests/Smoke.ps1" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="Build.ps1" />
+    <File Path="Test.ps1" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="eng/CmdPal.Extension.props" />
+    <File Path="eng/Package.config.psd1" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

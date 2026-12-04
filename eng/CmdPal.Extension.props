@@ -1,0 +1,27 @@
+<Project>
+  <PropertyGroup>
+    <CmdPalPackagingTemplateVersion>8</CmdPalPackagingTemplateVersion>
+    <CmdPalRepositoryRoot>$(MSBuildThisFileDirectory)..</CmdPalRepositoryRoot>
+    <CmdPalRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(CmdPalRepositoryRoot)'))</CmdPalRepositoryRoot>
+
+    <CmdPalExtensionProject>$(CmdPalRepositoryRoot)src/SystemCenterExtension/JPSoftworks.SystemCenter.csproj</CmdPalExtensionProject>
+    <CmdPalExtensionProjectReference>../SystemCenterExtension/JPSoftworks.SystemCenter.csproj</CmdPalExtensionProjectReference>
+    <CmdPalExtensionAssemblyName>JPSoftworks.SystemCenter</CmdPalExtensionAssemblyName>
+
+    <CmdPalPackageProject>$(CmdPalRepositoryRoot)src/SystemCenterExtension.Package/JPSoftworks.SystemCenter.Package.wapproj</CmdPalPackageProject>
+    <CmdPalPackageManifest>$(CmdPalRepositoryRoot)src/SystemCenterExtension.Package/Package.appxmanifest</CmdPalPackageManifest>
+    <CmdPalPackageExecutable>JPSoftworks.SystemCenter/JPSoftworks.SystemCenter.exe</CmdPalPackageExecutable>
+    <CmdPalPackageProjectGuid>90a01761-7e58-4e51-833f-ac49cf407b0c</CmdPalPackageProjectGuid>
+
+    <CmdPalTargetFramework>net11.0-windows10.0.26100.0</CmdPalTargetFramework>
+    <CmdPalTargetPlatformVersion>10.0.26100.0</CmdPalTargetPlatformVersion>
+    <CmdPalTargetPlatformMinVersion>10.0.19041.0</CmdPalTargetPlatformMinVersion>
+    <CmdPalRuntimeIdentifiers>win-x64;win-arm64</CmdPalRuntimeIdentifiers>
+    <CmdPalDefaultLanguage>en-US</CmdPalDefaultLanguage>
+
+    <CmdPalArtifactsPath>$(CmdPalRepositoryRoot)artifacts</CmdPalArtifactsPath>
+    <CmdPalArtifactsPath>$([MSBuild]::NormalizeDirectory('$(CmdPalArtifactsPath)'))</CmdPalArtifactsPath>
+    <CmdPalSupportsNativeAot>true</CmdPalSupportsNativeAot>
+    <CmdPalWindowsSdkBuildToolsVersion>10.0.26100.4188</CmdPalWindowsSdkBuildToolsVersion>
+  </PropertyGroup>
+</Project>

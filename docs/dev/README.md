@@ -1,0 +1,47 @@
+# System Center development
+
+[System Center README](../../README.md)
+
+## Prerequisites
+
+- .NET 11 SDK.
+- Visual Studio with the Windows SDK 10.0.26100 and Windows Application Packaging Project (DesktopBridge) tools.
+- PowerShell 7.5 or newer for repository scripts.
+- PowerToys with Command Palette enabled for testing the installed extension.
+
+## Local deployment
+
+In Visual Studio, open `JPSoftworks.SystemCenter.slnx`, select **x64** or **ARM64**, and deploy the **JPSoftworks.SystemCenter.Package** project from the **Publishing** solution folder. Reload extensions in Command Palette, then search for **System Center**.
+
+To deploy and reload Command Palette from PowerShell, run this from the repository root.
+
+```powershell
+./eng/Test-Package.ps1 -Platform x64 -Aot
+```
+
+The script registers the package for the current user, preserves app data, and reloads Command Palette. Omit `-Aot` for a managed development package or select `-Platform ARM64` on Windows on Arm. For deployment to a VM, see the [Hyper-V deployment guide](HyperVDeployment.md).
+
+## Build and test
+
+Run these commands from the repository root.
+
+```powershell
+./Test.ps1 -Configuration Debug
+./Build.ps1 -Platform x64 -Aot
+```
+
+`Test.ps1` builds the managed application and runs smoke checks using the PowerShell 7.7 .NET tool. To run optional device and sign-in checks directly, use PowerShell 7.7 or newer and pass the managed `JPSoftworks.SystemCenter.dll` to `tests/Smoke.ps1 -AssemblyPath` with `-RequireAudio` or `-TestSignInHint`.
+
+`Build.ps1` produces an unsigned MSIX under `artifacts/`. Use `-Platform ARM64` to cross-build for Windows on Arm.
+
+Run `./eng/Format.ps1` to format C# and XAML, or `./eng/Format-Modified.ps1` to format only changed and new files.
+
+## Project layout
+
+- `src/SystemCenterExtension/Features/` contains feature pages and their Windows implementations.
+- `src/SystemCenterExtension/Shared/` contains the Command Palette provider and shared UI.
+- `src/SystemCenterExtension.Package/` contains the package manifest and artwork. The package launches `JPSoftworks.SystemCenter\JPSoftworks.SystemCenter.exe`.
+
+## Releases
+
+The GitHub workflows build x64 and ARM64 Store upload packages and prepare release drafts from `CHANGELOG.md`. WinGet submission uses the repository variable `WINGET_PACKAGE_IDENTIFIER` and secret `WINGET_TOKEN`. Configure them when a WinGet listing is ready.

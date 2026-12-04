@@ -1,0 +1,6 @@
+{
+  "allowMarshaling": false,
+  "comInterop": {
+    "preserveSigMethods": [ "IAudioSessionControl2.GetProcessId", "IFrameworkInputPane.Location" ]
+  }
+}

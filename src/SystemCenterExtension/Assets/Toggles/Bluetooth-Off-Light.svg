@@ -1,0 +1,11 @@
+<svg width="40" height="40" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <clipPath id="slash-gap">
+            <path d="M0 0H14.25L0 14.25ZM16 1.75V16H1.75Z" />
+        </clipPath>
+    </defs>
+    <g fill="none" stroke="#000000" stroke-opacity="0.619608" stroke-linecap="round" stroke-linejoin="round">
+        <path clip-path="url(#slash-gap)" d="M8 1.5v13l4-3.5-8-6.5m0 7 8-7-4-3" />
+        <path d="M2.5 13.5 13.5 2.5" />
+    </g>
+</svg>

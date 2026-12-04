@@ -1,0 +1,215 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:iot="http://schemas.microsoft.com/appx/manifest/iot/windows10"
+  IgnorableNamespaces="uap uap3 rescap iot desktop6 virtualization">
+
+	<Identity
+	  Name="JiriPolasek.SystemCenterforCommandPalette"
+	  Publisher="CN=735F2779-478E-4220-AA28-465CBADFF852"
+	  Version="0.2.0.0" />
+
+	<Properties>
+		<DisplayName>System Center for Command Palette</DisplayName>
+		<PublisherDisplayName>Jiri Polasek</PublisherDisplayName>
+		<Logo>Assets\StoreLogo.png</Logo>
+		<desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+		<virtualization:FileSystemWriteVirtualization>
+			<virtualization:ExcludedDirectories>
+				<virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\JPSoftworks\SystemCenterExtension\Logs</virtualization:ExcludedDirectory>
+			</virtualization:ExcludedDirectories>
+		</virtualization:FileSystemWriteVirtualization>
+	</Properties>
+
+	<Dependencies>
+		<TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+		<TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+	</Dependencies>
+
+	<Resources>
+		<Resource Language="x-generate"/>
+	</Resources>
+
+	<Applications>
+		<Application Id="App"
+		  Executable="$targetnametoken$.exe"
+		  EntryPoint="$targetentrypoint$">
+			<uap:VisualElements
+			  DisplayName="System Center for Command Palette"
+			  Description="System Center for Command Palette"
+			  BackgroundColor="transparent"
+			  Square150x150Logo="Assets\Square150x150Logo.png"
+			  Square44x44Logo="Assets\Square44x44Logo.png">
+				<uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+				<uap:SplashScreen Image="Assets\SplashScreen.png" />
+			</uap:VisualElements>
+
+			<Extensions>
+				<com:Extension Category="windows.comServer">
+					<com:ComServer>
+						<com:ExeServer Executable="JPSoftworks.SystemCenter\JPSoftworks.SystemCenter.exe" Arguments="-RegisterProcessAsComServer" DisplayName="System Center for Command Palette">
+							<com:Class Id="6dd661eb-3f7e-407c-8a64-f013f4c649c2" DisplayName="System Center for Command Palette" />
+							<com:Class Id="de994091-4ea0-4e38-bd11-57c86ed57633" DisplayName="System Center - Volume" />
+							<com:Class Id="48c1ea15-6936-4213-937f-fae9f7df8671" DisplayName="System Center - Accessibility" />
+							<com:Class Id="cd63f1b4-95d6-448e-a961-adfab13962ee" DisplayName="System Center - Tray &amp; notifications" />
+							<com:Class Id="9f1ecb2e-656b-465d-902b-0639dc439b3b" DisplayName="System Center - Audio devices &amp; mixer" />
+							<com:Class Id="a7a83ed3-a89a-488e-bf2b-74dfb0d84ec2" DisplayName="System Center - Connectivity" />
+							<com:Class Id="066b6f90-8236-4935-b406-64601d9613c5" DisplayName="System Center - Display &amp; desktop" />
+							<com:Class Id="813eadc1-4cee-4896-850f-f8ba54089ba3" DisplayName="System Center - Power &amp; battery" />
+							<com:Class Id="678e7c45-e9e6-4416-9f40-fc7675c004a0" DisplayName="System Center - System tools &amp; session" />
+						</com:ExeServer>
+					</com:ComServer>
+				</com:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette"
+					  Id="ID"
+					  PublicFolder="Public"
+					  DisplayName="System Center for Command Palette"
+					  Description="System Center for Command Palette">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="6dd661eb-3f7e-407c-8a64-f013f4c649c2" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="Volume" PublicFolder="Public" DisplayName="System Center - Volume">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="de994091-4ea0-4e38-bd11-57c86ed57633" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="Accessibility" PublicFolder="Public" DisplayName="System Center - Accessibility">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="48c1ea15-6936-4213-937f-fae9f7df8671" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="TrayNotifications" PublicFolder="Public" DisplayName="System Center - Tray &amp; notifications">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="cd63f1b4-95d6-448e-a961-adfab13962ee" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="Audio" PublicFolder="Public" DisplayName="System Center - Audio devices &amp; mixer">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="9f1ecb2e-656b-465d-902b-0639dc439b3b" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="Connectivity" PublicFolder="Public" DisplayName="System Center - Connectivity">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="a7a83ed3-a89a-488e-bf2b-74dfb0d84ec2" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="Display" PublicFolder="Public" DisplayName="System Center - Display &amp; desktop">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="066b6f90-8236-4935-b406-64601d9613c5" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="Power" PublicFolder="Public" DisplayName="System Center - Power &amp; battery">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="813eadc1-4cee-4896-850f-f8ba54089ba3" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.commandpalette" Id="SystemTools" PublicFolder="Public" DisplayName="System Center - System tools &amp; session">
+						<uap3:Properties>
+							<CmdPalProvider>
+								<Activation>
+									<CreateInstance ClassId="678e7c45-e9e6-4416-9f40-fc7675c004a0" />
+								</Activation>
+								<SupportedInterfaces>
+									<Commands/>
+								</SupportedInterfaces>
+							</CmdPalProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
+			</Extensions>
+		</Application>
+	</Applications>
+
+	<Capabilities>
+		<rescap:Capability Name="runFullTrust" />
+		<rescap:Capability Name="unvirtualizedResources" />
+		<Capability Name="internetClient" />
+		<iot:Capability Name="systemManagement"/>
+		<DeviceCapability Name="microphone" />
+		<DeviceCapability Name="location" />
+		<DeviceCapability Name="bluetooth" />
+		<DeviceCapability Name="radios" />
+		<DeviceCapability Name="wiFiControl" />
+	</Capabilities>
+</Package>
