@@ -121,10 +121,7 @@ const selectedPanels = bands.map(({ id }) =>
     margin-top: clamp(1.75rem, 3vw, 2.75rem);
   }
   .band-picker {
-    --band-surface: color-mix(in srgb, var(--surface) 96%, white);
-    --band-raised-surface: color-mix(in srgb, var(--surface) 90%, white);
-    --band-shadow-key: light-dark(#12223624, #00000047);
-    --band-shadow-ambient: light-dark(#1222361a, #00000038);
+    --band-surface: var(--card-surface);
     min-width: 0; margin: 0; padding: 0; border: 0;
   }
   .visually-hidden {
@@ -152,7 +149,7 @@ const selectedPanels = bands.map(({ id }) =>
     border-top-color: light-dark(transparent, #ffffff16);
     border-radius: .5rem;
     background-color: var(--band-surface);
-    box-shadow: 0 0 2px var(--band-shadow-ambient), var(--elevation) var(--band-shadow-key);
+    box-shadow: 0 0 2px var(--card-shadow-ambient), var(--elevation) var(--card-shadow-key);
     font-size: 1rem;
     font-weight: 520;
     line-height: 1.35;
@@ -170,11 +167,11 @@ const selectedPanels = bands.map(({ id }) =>
   }
   .band-choice:has(:checked) .dock-glyph { color: var(--accent); }
   @media (hover: hover) {
-    .band-choice:hover { --elevation: 0 4px 8px; --band-surface: var(--band-raised-surface); }
+    .band-choice:hover { --elevation: 0 4px 8px; --band-surface: var(--card-raised-surface); }
   }
   .band-choice:has(:focus-visible) {
     --elevation: 0 4px 8px;
-    --band-surface: var(--band-raised-surface);
+    --band-surface: var(--card-raised-surface);
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
   .band-choice:active { --elevation: 0 0 1px; --band-surface: var(--surface); }

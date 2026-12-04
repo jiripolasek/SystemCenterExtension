@@ -37,14 +37,15 @@ const canonical = new URL(withBase(path), Astro.site);
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="wrap header-inner">
-        <a class="brand" href={withBase()} aria-label="System Center home">
+        <a class="brand" href={withBase()} aria-label="System Center for Command Palette home">
           <img src={withBase("logo.svg")} alt="" width="40" height="40" />
-          <span>System Center<small>by Ji&#345;&#237; Pol&#225;&#353;ek</small></span>
+          <span>System Center <span class="brand-edition">for Command Palette</span><small>by Ji&#345;&#237; Pol&#225;&#353;ek</small></span>
         </a>
         <nav class="main-nav" aria-label="Main navigation">
           <a href={withBase("#controls")}>Controls</a>
-          <a href={withBase("#setup")}>Setup</a>
           <a href={withBase("privacy/")} aria-current={path === "privacy/" ? "page" : undefined}>Privacy</a>
+          <a href={site.repository}>GitHub</a>
+          <a class="action-button accent-button header-install" href={path ? withBase("#install") : "#install"}>Install</a>
         </nav>
         <ThemeControl />
       </div>
@@ -59,8 +60,8 @@ const canonical = new URL(withBase(path), Astro.site);
       <div class="footer-bottom">
         <p>Made by <a href={site.author}>Ji&#345;&#237; Pol&#225;&#353;ek</a> <span class="footer-dot">/</span> Free &amp; open source</p>
         <nav aria-label="Footer navigation">
-          <a href={site.repository ?? site.authorGitHub}>GitHub</a>
-          {site.repository && <a href={`${site.repository}/releases`}>Releases</a>}
+          <a href={site.repository}>GitHub</a>
+          <a href={`${site.repository}/releases`}>Releases</a>
           <a href={withBase("#setup")}>Setup</a>
           <a href="mailto:support@jiripolasek.com">Support</a>
           <a href={withBase("privacy/")}>Privacy</a>
