@@ -1,20 +1,24 @@
 name: Tag release
 
 on:
+  push:
+    branches: ['**']
+    paths: ['.github/workflows/tag-release.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
-  group: tag-release
+  group: tag-release-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
-  tag:
+  version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,32 +32,49 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ steps.sdk.outputs.version }}
-      - name: Tag the package version and start Release
+      - name: Read release tag
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -ne 'branch') { throw 'Run this workflow on the branch to release.' }
+          $tag = ./eng/Get-PackageReleaseTag.ps1
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "Release metadata is ready for $tag." >> $env:GITHUB_STEP_SUMMARY
+
+  tag:
+    if: github.event_name == 'workflow_dispatch'
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create or reuse release tag
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:GITHUB_REF_TYPE -ne 'branch') { throw 'Run this workflow on the branch to release.' }
-          $config = ./eng/Get-WorkflowConfig.ps1
-          [xml] $manifest = Get-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $config.PackageManifestPath) -Raw
-          $packageVersion = [string] $manifest.Package.Identity.Version
-          if ($packageVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\.0$') { throw 'The package version must use MAJOR.MINOR.PATCH.0.' }
-          $version = ./eng/Get-ReleaseVersion.ps1 -Tag "v$packageVersion"
-          $tag = "v$($version.ToString(3))"
+          $tag = $env:RELEASE_TAG
 
           $response = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag"
           if ($LASTEXITCODE -ne 0) { throw 'Unable to check existing release tags.' }
-          $existing = @($response | ConvertFrom-Json | Where-Object { $_.ref -ceq "refs/tags/$tag" })
-          if ($existing.Count -gt 0) {
-            "$tag already exists. No tag was changed and Release was not started." >> $env:GITHUB_STEP_SUMMARY
-            return
+          $existing = $response | ConvertFrom-Json | Where-Object { $_.ref -ceq "refs/tags/$tag" }
+          if ($existing) {
+            if ($existing.object.type -cne 'commit' -or $existing.object.sha -cne $env:GITHUB_SHA) {
+              throw "'$tag' already exists. Run Release with this tag to use the existing release source."
+            }
+            "Using existing $tag at $env:GITHUB_SHA." >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$env:GITHUB_SHA" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Unable to create '$tag'." }
+            "Created $tag at $env:GITHUB_SHA." >> $env:GITHUB_STEP_SUMMARY
           }
 
-          gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$env:GITHUB_SHA"
-          if ($LASTEXITCODE -ne 0) { throw "Unable to create '$tag'. Existing tags are never overwritten." }
-          "Created $tag at $env:GITHUB_SHA." >> $env:GITHUB_STEP_SUMMARY
-
-          gh workflow run release.yml --repo "$env:GITHUB_REPOSITORY" --ref "$tag"
-          if ($LASTEXITCODE -ne 0) { throw "Created '$tag', but could not start Release. Run Release manually on '$tag'." }
-          "Started Release for $tag." >> $env:GITHUB_STEP_SUMMARY
+  release:
+    needs: [version, tag]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      release_tag: ${{ needs.version.outputs.tag }}

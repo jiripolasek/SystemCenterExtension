@@ -2,37 +2,75 @@ name: Release
 
 on:
   push:
+    branches: ['**']
     tags: ['v*']
+    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag (required when running from a branch)
+        type: string
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
   cancel-in-progress: false
 
 jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
     outputs:
+      tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
+        id: source
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
           persist-credentials: false
-      - name: Validate release tag
+      - name: Read SDK version
+        id: sdk
+        if: env.RELEASE_TAG == '' && github.event_name == 'push'
+        shell: pwsh
+        run: |
+          "version=$(./eng/Get-DotNetVersion.ps1)" >> $env:GITHUB_OUTPUT
+      - name: Setup .NET
+        if: steps.sdk.outcome == 'success'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+      - name: Validate release metadata
         id: version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Run this workflow on an existing release tag.' }
-          $version = ./eng/Get-ReleaseVersion.ps1 -Tag $env:GITHUB_REF_NAME
+          if (!$env:RELEASE_TAG) {
+            if ($env:GITHUB_EVENT_NAME -ne 'push') { throw 'Enter an existing release tag.' }
+            $tag = ./eng/Get-PackageReleaseTag.ps1
+            "Release metadata is ready for $tag." >> $env:GITHUB_STEP_SUMMARY
+            return
+          }
+          $version = ./eng/Get-ReleaseVersion.ps1 -Tag $env:RELEASE_TAG
+          $null = ./eng/Get-ReleaseNotes.ps1 -Tag $env:RELEASE_TAG
+          "tag=$env:RELEASE_TAG" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
 
   validate:
     needs: version
+    if: needs.version.outputs.tag != ''
     uses: ./.github/workflows/ci.yml
+    with:
+      checkout_ref: ${{ needs.version.outputs.commit }}
 
   package:
     name: Package for Store (${{ matrix.platform }})
@@ -53,6 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.version.outputs.commit }}
           persist-credentials: false
 
       - name: Setup .NET
@@ -87,34 +126,37 @@ jobs:
       - name: Save Store packages as GitHub artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: unsigned-store-packages-${{ github.ref_name }}-${{ matrix.platform }}
+          name: unsigned-store-packages-${{ needs.version.outputs.tag }}-${{ matrix.platform }}
           path: ${{ matrix.config.ArtifactsPath }}/*.msixupload
           if-no-files-found: error
           retention-days: 30
 
   draft-release:
     name: Prepare draft release
-    needs: package
+    needs: [version, package]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.version.outputs.commit }}
           persist-credentials: false
       - name: Read release notes from changelog
         shell: pwsh
         run: |
-          ./eng/Get-ReleaseNotes.ps1 -Tag $env:GITHUB_REF_NAME | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'release-notes.md')
+          ./eng/Get-ReleaseNotes.ps1 -Tag $env:RELEASE_TAG | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'release-notes.md')
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NOTES_FILE: ${{ runner.temp }}/release-notes.md
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo 'A release already exists. Leaving it unchanged.'
           else
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --notes-file "$NOTES_FILE" --title "$GITHUB_REF_NAME"
+            gh release create "$RELEASE_TAG" --draft --verify-tag --notes-file "$NOTES_FILE" --title "$RELEASE_TAG"
           fi

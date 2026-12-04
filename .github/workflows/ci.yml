@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      checkout_ref:
+        description: Commit to validate for a release
+        type: string
     outputs:
       config:
         description: Validated repository workflow configuration
@@ -15,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ inputs.checkout_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.checkout_ref }}
           persist-credentials: false
       - name: Read SDK version
         id: sdk
@@ -71,6 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.checkout_ref }}
           persist-credentials: false
       - name: Read SDK version
         id: sdk
@@ -107,6 +113,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.checkout_ref }}
           persist-credentials: false
 
       - name: Setup .NET
@@ -157,7 +164,7 @@ jobs:
       - name: Save Store packages as GitHub artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: ci-store-packages-${{ github.sha }}-${{ matrix.platform }}
+          name: ci-store-packages-${{ inputs.checkout_ref || github.sha }}-${{ matrix.platform }}
           path: ${{ matrix.config.ArtifactsPath }}/*.msixupload
           if-no-files-found: error
           retention-days: 7

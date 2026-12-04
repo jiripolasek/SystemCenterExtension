@@ -44,4 +44,6 @@ Run `./eng/Format.ps1` to format C# and XAML, or `./eng/Format-Modified.ps1` to 
 
 ## Releases
 
-The GitHub workflows build x64 and ARM64 Store upload packages and prepare release drafts from `CHANGELOG.md`. WinGet submission uses the repository variable `WINGET_PACKAGE_IDENTIFIER` and secret `WINGET_TOKEN`. Configure them when a WinGet listing is ready.
+In GitHub Actions, run **Tag release** on the branch to release. It reads the package version from the manifest, checks for matching notes in `CHANGELOG.md`, and starts **Release** with the version tag. For an existing tag, run **Release** and enter the tag in the **Existing version tag** field.
+
+Release builds x64 and ARM64 Store upload packages, saves them as workflow artifacts, and prepares a GitHub release draft. WinGet submission uses the repository variable `WINGET_PACKAGE_IDENTIFIER` and secret `WINGET_TOKEN`. Configure them when a WinGet listing is ready.
