@@ -67,8 +67,47 @@ try {
     $audioCommands = $audioProvider.TopLevelCommands()
     Assert-Check ('Open volume mixer' -cin $audioCommands.Title -and 'Toggle microphone mute' -cin $audioCommands.Title -and
         !($audioCommands | Where-Object Title -cin $volumeTitles)) 'Audio devices & mixer has its own commands'
-    $contextualPin = $audioProvider.GetCommandItem('com.wizard.systemcenter.dock.pin.page.volume.level')
-    Assert-Check ($contextualPin.Command.GetItems()[0].Command.Id -ceq 'com.wizard.systemcenter.page.volume.level') 'Audio can still pin the exact-volume picker'
+    $volumeBandId = 'com.jpsoftworks.cmdpal.systemcenter.dock.pin.page.volume.level'
+    $contextualPin = $audioProvider.GetCommandItem($volumeBandId)
+    Assert-Check ($contextualPin.Command.Id -ceq $volumeBandId -and
+        $contextualPin.Command.GetItems()[0].Command.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.page.volume.level') 'Restore the exact-volume Dock shortcut'
+
+    $currentCommandPrefix = 'com.jpsoftworks.cmdpal.systemcenter.'
+    $unexpectedIds = @($homeCommands.Command.Id | Where-Object { !$_.StartsWith($currentCommandPrefix, [StringComparison]::Ordinal) })
+    Assert-Check ($unexpectedIds.Count -eq 0) 'All published commands use the JPSoftworks ID prefix'
+    $previousCommandPrefix = 'com.wizard.systemcenter.'
+    $pinCases = @(
+        @{ Provider = $provider; Id = 'page.home'; Type = [Microsoft.CommandPalette.Extensions.IListPage] }
+        @{ Provider = $provider; Id = 'command.home'; CurrentId = 'page.home'; Type = [Microsoft.CommandPalette.Extensions.IListPage] }
+        @{ Provider = $volumeProvider; Id = 'actions.raise.volume'; Type = [Microsoft.CommandPalette.Extensions.IInvokableCommand] }
+        @{ Provider = $audioProvider; Id = 'page.volume.level'; Type = [Microsoft.CommandPalette.Extensions.IContentPage] }
+        @{ Provider = $audioProvider; Id = 'dock.pin.page.volume.level'; Type = [Microsoft.CommandPalette.Extensions.IListPage] }
+        @{ Provider = $trayProvider; Id = 'dock.shortcut.notification-area'; Type = [Microsoft.CommandPalette.Extensions.IListPage] }
+        @{ Provider = $registrations.Display; Id = 'page.display.brightness'; Type = [Microsoft.CommandPalette.Extensions.IDynamicListPage] }
+    )
+    foreach ($case in $pinCases) {
+        $savedId = $previousCommandPrefix + $case.Id
+        $currentId = $currentCommandPrefix + ($case.CurrentId ?? $case.Id)
+        $savedItem = $case.Provider.GetCommandItem($savedId)
+        $currentItem = $case.Provider.GetCommandItem($currentId)
+        Assert-Check ($savedItem.Command.Id -ceq $savedId -and $currentItem.Command.Id -ceq $currentId -and
+            $savedItem.Title -ceq $currentItem.Title -and $case.Type.IsInstanceOfType($savedItem.Command)) "Restore saved pin $($case.Id) with its exact ID"
+    }
+    Assert-Check ($null -eq $provider.GetCommandItem($previousCommandPrefix + 'page.missing')) 'Unknown legacy IDs stay unresolved'
+
+    $dockPinTarget = 'Microsoft.CommandPalette.DockCommandId'
+    $oldVolumeBandId = $previousCommandPrefix + 'dock.pin.page.volume.level'
+    $oldVolumeButton = $audioProvider.GetCommandItem($oldVolumeBandId).Command.GetItems()[0]
+    Assert-Check ($oldVolumeButton.Command.Id -ceq ($currentCommandPrefix + 'page.volume.level') -and
+        $oldVolumeButton.GetProperties()[$dockPinTarget] -ceq $oldVolumeBandId -and
+        $contextualPin.Command.GetItems()[0].GetProperties()[$dockPinTarget] -ceq $volumeBandId) 'Legacy Dock buttons open the current command and keep their saved Dock target'
+
+    $desktopId = 'actions.desktop.show'
+    $desktopBandId = 'dock.shortcut.desktop.show'
+    $oldDesktop = $registrations.Display.GetCommandItem($previousCommandPrefix + $desktopId)
+    $currentDesktop = $registrations.Display.GetCommandItem($currentCommandPrefix + $desktopId)
+    Assert-Check ($oldDesktop.GetProperties()[$dockPinTarget] -ceq ($previousCommandPrefix + $desktopBandId) -and
+        $currentDesktop.GetProperties()[$dockPinTarget] -ceq ($currentCommandPrefix + $desktopBandId)) 'Restored Home pins retain their original Dock target'
 
     [xml] $manifest = Get-Content -LiteralPath "$PSScriptRoot/../src/SystemCenterExtension.Package/Package.appxmanifest" -Raw
     $appExtensions = $manifest.SelectNodes("//*[local-name()='AppExtension' and @Name='com.microsoft.commandpalette']")
@@ -138,15 +177,15 @@ try {
     $readConsent = $consentType.GetMethod('ReadSubtitle', $static)
     foreach ($media in 'Camera', 'Microphone') {
         $capability = $consentType.GetField($media, $static).GetValue($null)
-        $row = $provider.GetCommandItem("com.wizard.systemcenter.actions.$($media.ToLowerInvariant()).user.access.toggle")
+        $row = $provider.GetCommandItem("com.jpsoftworks.cmdpal.systemcenter.actions.$($media.ToLowerInvariant()).user.access.toggle")
         $status = $readConsent.Invoke($null, @($capability))
         $ready = [Diagnostics.Stopwatch]::StartNew()
         while ($row.Subtitle -cne $status -and $ready.Elapsed.TotalSeconds -lt 8) { Start-Sleep -Milliseconds 100 }
         Assert-Check ($row.Subtitle -ceq $status) "Home $media access subtitle reports the current user's privacy consent"
     }
     $airplane = $assembly.GetType('JPSoftworks.SystemCenterExtension.AirplaneMode')
-    $airplaneItem = $provider.GetCommandItem('com.wizard.systemcenter.actions.airplane.toggle')
-    $hotspotItem = $provider.GetCommandItem('com.wizard.systemcenter.actions.hotspot.toggle')
+    $airplaneItem = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.airplane.toggle')
+    $hotspotItem = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.hotspot.toggle')
     $windowsToggles = $assembly.GetType('JPSoftworks.SystemCenterExtension.WindowsToggleCommands')
     $icons = $assembly.GetType('JPSoftworks.SystemCenterExtension.Icons')
     foreach ($toggle in @(
@@ -198,7 +237,7 @@ try {
     Assert-Check ($unknownNightLight.Light.Icon -ceq [string][char]0xE708 -and
         $unknownNightLight.Dark.Icon -ceq [string][char]0xE708) 'Night light shows a moon without a checkbox when the state is unknown'
 
-    $nightLightItem = $provider.GetCommandItem('com.wizard.systemcenter.actions.nightlight.toggle')
+    $nightLightItem = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.nightlight.toggle')
     $readNightLight = $nightLight.GetMethod('ReadState', $static)
     $ready = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -233,7 +272,7 @@ try {
         Assert-Check ($describeWifi.Invoke($null,@('Wi-Fi',$states)) -ceq $case[1] -and
             [string]$toggleTarget.Invoke($null,@(,$states)) -ceq $case[2]) "Wi-Fi radio status and toggle direction for $($case[1])"
     }
-    $wifiItem = $provider.GetCommandItem('com.wizard.systemcenter.actions.wifi.toggle')
+    $wifiItem = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.wifi.toggle')
     $readRadio = $radioControl.GetMethod('ReadStatusAsync',$static)
     $wifiKind = [Enum]::Parse($readRadio.GetParameters()[0].ParameterType, 'WiFi')
     $readWifi = $readRadio.Invoke($null,@($wifiKind)).GetAwaiter().GetResult().Description
@@ -241,7 +280,7 @@ try {
     while ($wifiItem.Subtitle -cne $readWifi -and $ready.Elapsed.TotalSeconds -lt 12) { Start-Sleep -Milliseconds 100 }
     Assert-Check ($wifiItem.Subtitle -ceq $readWifi) 'Home Wi-Fi subtitle matches radio state without requesting access'
 
-    $wifiPageType = $provider.GetCommandItem('com.wizard.systemcenter.page.network').Command.GetType()
+    $wifiPageType = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.network').Command.GetType()
     $wifiService = $provider.GetType().GetField('_service',$flags).GetValue($provider)
     $wifiPage = [Activator]::CreateInstance($wifiPageType,$flags,$null,@($wifiService,$airplaneItem,$null),$null)
     $pageStatusType = $wifiPageType.GetNestedType('NetworkPageStatus', [Reflection.BindingFlags]::NonPublic)
@@ -362,7 +401,7 @@ try {
         Assert-Check ($command.Id -and $item.Icon -and $resolved.Title -ceq $item.Title -and
             [object]::ReferenceEquals($resolved.Command,$command)) "Restore Home command $($item.Title)"
         if ($destinations.ContainsKey($item.Title)) {
-            Assert-Check ($command.Id -ceq ('com.wizard.systemcenter.' + $destinations[$item.Title]) -and
+            Assert-Check ($command.Id -ceq ('com.jpsoftworks.cmdpal.systemcenter.' + $destinations[$item.Title]) -and
                 ($command.PSObject.Methods['GetItems'] -or $command.PSObject.Methods['GetContent'])) "Open picker or overview from $($item.Title)"
         } elseif ($item.Title -ceq 'Toggle HDR') {
             Assert-Check ($command.PSObject.Methods['Invoke'] -or $command.PSObject.Methods['GetItems']) 'Home HDR can toggle or select a display'
@@ -371,10 +410,10 @@ try {
         }
     }
 
-    $refreshPicker = $provider.GetCommandItem('com.wizard.systemcenter.page.display.refresh.rate').Command
+    $refreshPicker = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.display.refresh.rate').Command
     $refreshRows = @($refreshPicker.GetItems())
     Assert-Check ($refreshRows.Count -gt 0 -and @($refreshRows | Where-Object { !$_.Icon }).Count -eq 0) 'Refresh rate picker offers display choices or an unavailable state'
-    $batteryPage = $provider.GetCommandItem('com.wizard.systemcenter.page.battery.health').Command
+    $batteryPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.battery.health').Command
     $capacityRatio = $batteryPage.GetType().GetMethod('CapacityRatio',$static)
     Assert-Check ($capacityRatio.Invoke($null,@(40000,50000)) -eq 0.8 -and $capacityRatio.Invoke($null,@(51000,50000)) -eq 1.02) 'Battery health uses the measured full-charge to design capacity ratio'
     Assert-Check ($null -eq $capacityRatio.Invoke($null,@($null,50000)) -and $null -eq $capacityRatio.Invoke($null,@(40000,0))) 'Battery health leaves missing and invalid capacities unavailable'
@@ -406,8 +445,8 @@ try {
     $chargeRow = $batteryDetails.Invoke($batteryPage,@($null,$null,$null,$null,$null)) | Where-Object Title -ceq 'Battery charge'
     Assert-Check ($chargeRow.Subtitle -ceq 'Unavailable' -and $chargeRow.Tags.Count -eq 0) 'Battery details omit the meter when charge is unavailable'
 
-    $peripheralPage = $provider.GetCommandItem('com.wizard.systemcenter.page.peripheral.batteries').Command
-    $peripheralLink = $provider.GetCommandItem('com.wizard.systemcenter.page.power').Command.GetItems() |
+    $peripheralPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.peripheral.batteries').Command
+    $peripheralLink = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.power').Command.GetItems() |
         Where-Object Title -ceq 'Peripheral batteries'
     Assert-Check ([object]::ReferenceEquals($peripheralLink.Command,$peripheralPage) -and
         ($peripheralPage.GetItems().Title -join '|') -ceq 'Check Logitech batteries') 'Power opens an on-demand peripheral battery page'
@@ -540,20 +579,20 @@ try {
             $coarse.Subtitle -ceq 'Low' -and $coarse.Tags.Count -eq 0) 'Peripheral battery rows show meters only for reported percentages'
     } finally { $fixturePeripheralPage.Dispose() }
 
-    $overview = $provider.GetCommandItem('com.wizard.systemcenter.command.home').Command
-    $sections = @($overview.GetItems() | Where-Object { $_.Command.Id -like 'com.wizard.systemcenter.page.*' })
-    Assert-Check ($sections.Count -eq 11 -and $overview.Id -ceq 'com.wizard.systemcenter.page.home') 'Home opens the main System Center destinations'
+    $overview = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.home').Command
+    $sections = @($overview.GetItems() | Where-Object { $_.Command.Id -like 'com.jpsoftworks.cmdpal.systemcenter.page.*' })
+    Assert-Check ($sections.Count -eq 11 -and $overview.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.page.home') 'Home opens the main System Center destinations'
     foreach ($section in $sections) {
         $page = $provider.GetCommandItem($section.Command.Id).Command
         Assert-Check ([object]::ReferenceEquals($page,$section.Command)) "Restore original page ID for $($section.Title)"
         $rows = $page.GetItems()
         Assert-Check ($rows.Count -gt 0) "Read $($section.Title)"
-        if ($page.Id -ceq 'com.wizard.systemcenter.page.projection') {
+        if ($page.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.page.projection') {
             $panelRows = @($rows | Where-Object { $_.Title -cin 'Open Cast', 'Open Project' })
             Assert-Check (($panelRows.Title -join '|') -ceq 'Open Cast|Open Project' -and
                 !($panelRows | Where-Object Subtitle)) 'Cast and Project use titles alone on the Projection page'
             foreach ($mode in 'internal', 'extend', 'duplicate', 'external') {
-                $id = "com.wizard.systemcenter.actions.project.$mode"
+                $id = "com.jpsoftworks.cmdpal.systemcenter.actions.project.$mode"
                 $row = $rows | Where-Object { $_.Command.Id -ceq $id }
                 Assert-Check ([string]::IsNullOrEmpty($row.Subtitle) -and
                     $provider.GetCommandItem($id).Title -ceq "Set projection mode - $($row.Title)") "Display Switch uses only the $mode mode title and Home restores its ID"
@@ -567,7 +606,7 @@ try {
         }
     }
 
-    $reportPage = $provider.GetCommandItem('com.wizard.systemcenter.page.report.problem').Command
+    $reportPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.report.problem').Command
     $reportContext = $systemCommands[0].MoreCommands | Where-Object Title -ceq 'Report a problem'
     Assert-Check ([object]::ReferenceEquals($reportContext.Command,$reportPage) -and $reportPage.ShowDetails) 'System Center also opens the report page from its context menu'
     $reportRows = $reportPage.GetItems()
@@ -662,19 +701,19 @@ try {
     foreach ($band in $bands) {
         $contents = $band.Command.GetItems()
         $restoredBand = $bandOwners[$band.Command.Id].GetCommandItem($band.Command.Id)
-        if ($band.Command.Id -ceq 'com.wizard.systemcenter.dock.shortcut.notification-area') {
+        if ($band.Command.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.notification-area') {
             Assert-Check ($restoredBand.Command.Id -ceq $band.Command.Id) 'Restore notification-area band'
             continue
         }
-        Assert-Check ($contents.Count -eq 1 -and $band.Command.Id.StartsWith('com.wizard.systemcenter.dock.shortcut.') -and
+        Assert-Check ($contents.Count -eq 1 -and $band.Command.Id.StartsWith('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.') -and
             $restoredBand.Command.Id -ceq $band.Command.Id) "Restore single-item $($band.Title) dock shortcut"
     }
-    $quickBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.quick.controls')
+    $quickBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.quick.controls')
     $quickPage = $quickBand.Command.GetItems()[0].Command
     $quickRows = $quickPage.GetItems()
     $otherBands = @($bands | Where-Object { $_.Command.Id -cne $quickBand.Command.Id })
     Assert-Check ($quickPage.PlaceholderText -ceq 'Search quick controls' -and
-        [object]::ReferenceEquals($quickPage,$provider.GetCommandItem('com.wizard.systemcenter.page.quick.controls').Command)) 'Restore the searchable Quick controls page'
+        [object]::ReferenceEquals($quickPage,$provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.quick.controls').Command)) 'Restore the searchable Quick controls page'
     $quickBandNames = @($otherBands.Title -replace '^System Center - ', '') + 'Volume'
     Assert-Check (!(Compare-Object $quickRows.Title $quickBandNames -CaseSensitive)) 'Quick controls includes all enabled bands and Volume'
     $titleOnlyControls = 'Bluetooth devices', 'Cast & projection', 'Input language', 'Microphone mute', 'Task View', 'Touch keyboard', 'Volume'
@@ -682,7 +721,6 @@ try {
     Assert-Check (($titleOnlyRows.Title -join '|') -ceq ($titleOnlyControls -join '|')) 'Quick controls omits subtitles for self-explanatory titles'
     $staticQuickControls = 'Cast & projection', 'Show desktop', 'System menu', 'Task View', 'Touch keyboard'
     Assert-Check (@($quickRows | Where-Object { $_.Title -cin $staticQuickControls -and $_.Tags.Count }).Count -eq 0) 'Quick controls omits tags for actions without live status'
-    $dockPinTarget = 'Microsoft.CommandPalette.DockCommandId'
     foreach ($band in $otherBands) {
         $row = $quickRows | Where-Object { "System Center - $($_.Title)" -ceq $band.Title }
         Assert-Check ($row.GetProperties()[$dockPinTarget] -ceq $band.Command.Id) "Quick controls pins the live $($row.Title) band"
@@ -719,9 +757,10 @@ try {
         Assert-Check (($visibleHome.Title -join '|') -ceq 'System|Volume & mixer|Input language|Refresh|Report a problem') 'Home hides disabled destinations and display actions'
         Assert-Check (($visibleQuick.Title -join '|') -ceq 'Input language|Microphone mute|System menu|Touch keyboard|Volume & mixer') 'Quick controls hides disabled groups'
         Assert-Check ('Desktop' -cnotin ($visibleQuick | Where-Object Title -ceq 'System menu').MoreCommands.Title) 'Quick controls hides disabled Display shortcuts from System menu'
-        Assert-Check (!$visibilityProvider.GetCommandItem('com.wizard.systemcenter.page.network') -and
-            !$visibilityProvider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.projection') -and
-            $visibilityProvider.GetCommandItem('com.wizard.systemcenter.page.audio')) 'Home resolves only enabled groups'
+        Assert-Check (!$visibilityProvider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.network') -and
+            !$visibilityProvider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.projection') -and
+            !$visibilityProvider.GetCommandItem($previousCommandPrefix + 'dock.shortcut.projection') -and
+            $visibilityProvider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.audio')) 'Home resolves only enabled groups'
         $settingsProfile.Path = $otherProfile
         Assert-Check ($fixtureQuick.GetItems().Count -eq $quickRows.Count) 'Another CmdPal profile keeps separate visibility'
         $settingsProfile.Path = $visibilitySettings
@@ -755,7 +794,7 @@ try {
     }
     foreach ($row in @($homeCommands) + @($overview.GetItems())) {
         if ($bandAliases.ContainsKey($row.Title)) {
-            Assert-Check ($row.GetProperties()[$dockPinTarget] -ceq "com.wizard.systemcenter.dock.shortcut.$($bandAliases[$row.Title])") "Pin $($row.Title) to its existing band"
+            Assert-Check ($row.GetProperties()[$dockPinTarget] -ceq "com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.$($bandAliases[$row.Title])") "Pin $($row.Title) to its existing band"
         }
     }
     foreach ($row in @($homeCommands | Where-Object { $_.Command -is [Microsoft.CommandPalette.Extensions.IPage] -or $_.Title -eq 'Toggle HDR' })) {
@@ -767,31 +806,31 @@ try {
     }
     foreach ($page in 'system.drives', 'system.users', 'usb.eject', 'power.mode', 'tray.overflow') {
         $owner = if ($page -ceq 'tray.overflow') { $trayProvider } else { $provider }
-        $pin = $owner.GetCommandItem("com.wizard.systemcenter.dock.pin.page.$page")
-        Assert-Check ($pin.Command.Id -notin $bands.Command.Id -and $pin.Command.GetItems()[0].Command.Id -ceq "com.wizard.systemcenter.page.$page") "Restore single-button $page only from an explicit pin"
+        $pin = $owner.GetCommandItem("com.jpsoftworks.cmdpal.systemcenter.dock.pin.page.$page")
+        Assert-Check ($pin.Command.Id -notin $bands.Command.Id -and $pin.Command.GetItems()[0].Command.Id -ceq "com.jpsoftworks.cmdpal.systemcenter.page.$page") "Restore single-button $page only from an explicit pin"
     }
-    Assert-Check (!$provider.GetCommandItem('com.wizard.systemcenter.dock.pin.page.public.ip.setup')) 'An internal consent step cannot be restored as a shortcut'
+    Assert-Check (!$provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.pin.page.public.ip.setup')) 'An internal consent step cannot be restored as a shortcut'
     $staticPins = 'audio.settings', 'accessibility.sticky.keys', 'accessibility.mono.audio', 'accessibility.settings',
         'network.speed.test', 'wifi.settings', 'wifi.known.networks', 'vpn.settings', 'bluetooth.settings', 'language.settings',
         'display.settings', 'projection.settings', 'power.settings', 'battery.report'
     foreach ($suffix in $staticPins) {
-        $id = "com.wizard.systemcenter.actions.$suffix"
+        $id = "com.jpsoftworks.cmdpal.systemcenter.actions.$suffix"
         $owner = if ($suffix.StartsWith('accessibility.')) { $accessibilityProvider } else { $provider }
         $restoredPin = $owner.GetCommandItem($id)
         Assert-Check ($restoredPin.Command.Id -ceq $id -and $restoredPin.Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand]) "Restore $suffix as a direct dock action"
     }
     foreach ($role in 'output', 'input') {
-        $devicePicker = $provider.GetCommandItem("com.wizard.systemcenter.page.audio.$role").Command
-        foreach ($endpoint in ($devicePicker.GetItems() | Where-Object { $_.Command.Id -like 'com.wizard.systemcenter.actions.audio.*' })) {
+        $devicePicker = $provider.GetCommandItem("com.jpsoftworks.cmdpal.systemcenter.page.audio.$role").Command
+        foreach ($endpoint in ($devicePicker.GetItems() | Where-Object { $_.Command.Id -like 'com.jpsoftworks.cmdpal.systemcenter.actions.audio.*' })) {
             $restoredEndpoint = $provider.GetCommandItem($endpoint.Command.Id)
             Assert-Check ($restoredEndpoint.Command.Id -ceq $endpoint.Command.Id -and $restoredEndpoint.Title -ceq $endpoint.Title) "Restore the selected $role endpoint by identity"
         }
     }
-    $absentId = 'com.wizard.systemcenter.actions.audio.output.' + [guid]::NewGuid().ToString('D')
+    $absentId = 'com.jpsoftworks.cmdpal.systemcenter.actions.audio.output.' + [guid]::NewGuid().ToString('D')
     Assert-Check ($provider.GetCommandItem($absentId).Subtitle -like '*saved audio device currently unavailable*') 'An unavailable saved audio endpoint retains its dock identity'
     $numericBands = 'audio', 'bluetooth', 'local.ip', 'notifications', 'power', 'public.ip'
     foreach ($suffix in $numericBands + @('input.language', 'microphone', 'network')) {
-        $id = "com.wizard.systemcenter.dock.shortcut.$suffix"
+        $id = "com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.$suffix"
         $dockItem = $bandOwners[$id].GetCommandItem($id).Command.GetItems()[0]
         $attributes = $dockItem.GetProperties()
         $prefix = 'Microsoft.CommandPalette.Dock.'
@@ -799,7 +838,7 @@ try {
             $attributes[$prefix + 'SubtitleWidth'] -clike 'text:?*' -and
             ($suffix -notin $numericBands -or $attributes[$prefix + 'TabularDigits'] -eq $true)) "Dock label hints on the rendered $suffix item"
     }
-    $networkDock = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.network').Command.GetItems()[0]
+    $networkDock = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.network').Command.GetItems()[0]
     $networkActions = @($networkDock.MoreCommands | Where-Object { $_.Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand] })
     $expectedNetworkActions = 'Network & internet settings', 'Diagnose network problems', 'Copy local IP address',
         'Copy public IP address', 'Internet speed test', 'Toggle Wi-Fi', 'Toggle airplane mode'
@@ -816,7 +855,7 @@ try {
             [object]::ReferenceEquals($airplaneAction.Command,$airplaneItem.Command)) "$($entry.Key) uses the Home radio commands"
     }
 
-    $bluetoothMenu = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.bluetooth').Command.GetItems()[0].MoreCommands
+    $bluetoothMenu = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.bluetooth').Command.GetItems()[0].MoreCommands
     $networkAirplane = $networkDock.MoreCommands | Where-Object Title -ceq 'Toggle airplane mode'
     $bluetoothAirplane = $bluetoothMenu | Where-Object Title -ceq 'Toggle airplane mode'
     Assert-Check ([object]::ReferenceEquals($networkAirplane.Command, $airplaneItem.Command) -and
@@ -824,9 +863,9 @@ try {
         $null -eq $networkAirplane.Icon -and $null -eq $bluetoothAirplane.Icon) 'Network and Bluetooth menus inherit the current Airplane mode command icon'
     Assert-Check (($bluetoothMenu.Title -join '|') -ceq 'Open Bluetooth settings||Toggle Bluetooth|Toggle airplane mode' -and
         $bluetoothMenu[1] -is [Microsoft.CommandPalette.Extensions.ISeparatorContextItem]) 'Bluetooth dock groups the radio toggles after settings'
-    Assert-Check ($bluetoothMenu[0].Command.Id -ceq 'com.wizard.systemcenter.actions.bluetooth.settings' -and
+    Assert-Check ($bluetoothMenu[0].Command.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.actions.bluetooth.settings' -and
         $bluetoothMenu[0].Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand]) 'Bluetooth dock opens Windows Bluetooth settings'
-    $bluetoothToggle = $provider.GetCommandItem('com.wizard.systemcenter.actions.bluetooth.toggle')
+    $bluetoothToggle = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.bluetooth.toggle')
     Assert-Check ([object]::ReferenceEquals($bluetoothMenu[2].Command,$bluetoothToggle.Command) -and
         [object]::ReferenceEquals($bluetoothMenu[3].Command,$airplaneItem.Command)) 'Bluetooth dock uses the Home radio commands'
 
@@ -839,26 +878,26 @@ try {
         'quick.controls' = 'Open System Center'
     }
     foreach ($entry in $dockMenus.GetEnumerator()) {
-        $menu = $provider.GetCommandItem("com.wizard.systemcenter.dock.shortcut.$($entry.Key)").Command.GetItems()[0].MoreCommands
+        $menu = $provider.GetCommandItem("com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.$($entry.Key)").Command.GetItems()[0].MoreCommands
         $titles = foreach ($action in $menu) {
             if ($action -is [Microsoft.CommandPalette.Extensions.ISeparatorContextItem]) { '' }
             elseif ($action.Command) { $action.Title }
         }
         Assert-Check (($titles -join '|') -ceq $entry.Value) "Dock menu order and commands for $($entry.Key)"
     }
-    $languageMenu = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.input.language').Command.GetItems()[0].MoreCommands
-    $keyboardMenu = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.touch.keyboard').Command.GetItems()[0].MoreCommands
+    $languageMenu = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.input.language').Command.GetItems()[0].MoreCommands
+    $keyboardMenu = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.touch.keyboard').Command.GetItems()[0].MoreCommands
     $nextLanguage = $homeCommands | Where-Object Title -ceq 'Next input language'
     Assert-Check ([object]::ReferenceEquals($languageMenu[-1].Command,$nextLanguage.Command) -and
         [object]::ReferenceEquals($keyboardMenu[-1].Command,$nextLanguage.Command)) 'Both keyboard dock menus use the Home layout command'
 
-    $powerDock = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.power').Command.GetItems()[0]
+    $powerDock = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.power').Command.GetItems()[0]
     $modernPower = [OperatingSystem]::IsWindowsVersionAtLeast(10, 0, 22000)
     $powerSettingsTitle = $modernPower ? 'Power & battery settings' : 'Power & sleep settings'
     Assert-Check ($powerDock.MoreCommands[0].Title -ceq $powerSettingsTitle -and
         $powerDock.MoreCommands[0].Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand]) 'Power dock opens Windows power settings'
 
-    $notificationDock = $trayProvider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.notifications').Command.GetItems()[0]
+    $notificationDock = $trayProvider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.notifications').Command.GetItems()[0]
     Assert-Check ($notificationDock.MoreCommands.Count -eq 1 -and $notificationDock.MoreCommands[0].Title -ceq 'Notification settings' -and
         $notificationDock.MoreCommands[0].Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand]) 'Notification dock opens Windows notification settings'
 
@@ -898,15 +937,15 @@ try {
         $dockVolume.MoreCommands = $item.MoreCommands
         Assert-Check ([object]::ReferenceEquals($quickVolume.MoreCommands[0],$item.MoreCommands[0])) 'Quick controls updates the context actions in place'
     } finally { $notificationProbe.Dispose() }
-    $showDesktop = $provider.GetCommandItem('com.wizard.systemcenter.actions.desktop.show')
-    $showDesktopBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.desktop.show')
+    $showDesktop = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.desktop.show')
+    $showDesktopBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.desktop.show')
     $showDesktopDockItem = $showDesktopBand.Command.GetItems()[0]
     Assert-Check ($showDesktopDockItem.Title -ceq 'Show desktop' -and $showDesktopDockItem.Icon -and
         $showDesktop.Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand] -and
         [object]::ReferenceEquals($showDesktop.Command,$showDesktopDockItem.Command)) 'Home and the dock share the Show desktop action'
 
-    $taskView = $provider.GetCommandItem('com.wizard.systemcenter.actions.taskview.open')
-    $taskViewBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.taskview')
+    $taskView = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.taskview.open')
+    $taskViewBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.taskview')
     $taskViewDockItem = $taskViewBand.Command.GetItems()[0]
     Assert-Check ($taskViewDockItem.Title -ceq 'Open Task View' -and $taskViewDockItem.Icon -and
         $taskView.Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand] -and
@@ -916,14 +955,14 @@ try {
         ($quickRows | Where-Object Title -ceq 'Show desktop').Subtitle -ceq $showDesktopDockItem.Subtitle -and
         ($quickRows | Where-Object Title -ceq 'Task View').Subtitle -ceq $taskViewDockItem.Subtitle) 'Desktop commands share the same concise subtitles with Quick controls'
 
-    $touchKeyboard = $provider.GetCommandItem('com.wizard.systemcenter.actions.touch.keyboard.open')
-    $touchKeyboardBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.touch.keyboard')
+    $touchKeyboard = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.touch.keyboard.open')
+    $touchKeyboardBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.touch.keyboard')
     Assert-Check ([object]::ReferenceEquals($touchKeyboard.Command,$touchKeyboardBand.Command.GetItems()[0].Command)) 'Home and the dock share the touch keyboard action'
 
-    $systemId = 'com.wizard.systemcenter.page.system'
+    $systemId = 'com.jpsoftworks.cmdpal.systemcenter.page.system'
     $system = $provider.GetCommandItem($systemId).Command
     $menu = $system.GetItems()
-    $systemBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.system')
+    $systemBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.system')
     Assert-Check ($systemBand.Command.GetItems().Count -eq 1 -and $systemBand.Command.GetItems()[0].Command.Id -ceq $systemId -and
         $sections.Command.Id -contains $systemId -and [object]::ReferenceEquals($systemToolsProvider.GetCommandItem($systemId).Command,$system)) 'System menu opens from its provider, Dock band, and System Center overview'
     Assert-Check ((@($menu | Where-Object { !$_.Command }).Title -join '|') -ceq 'Tools|Power|Session|Folders|Maintenance') 'System page ends with Folders then Maintenance'
@@ -1056,7 +1095,7 @@ try {
     Assert-Check ($roots.Count -gt 0 -and @($roots | Where-Object { $_ -notin $drives.Title }).Count -eq 0) 'Drives includes every Windows logical drive letter'
     $rootRow = $drives | Where-Object Title -ceq $roots[0] | Select-Object -First 1
     Assert-Check ($provider.GetCommandItem($rootRow.Command.Id).Title -ceq $roots[0] -and
-        $null -eq $provider.GetCommandItem('com.wizard.systemcenter.system.drive.invalid')) 'Restore a current drive and reject an unknown drive identity'
+        $null -eq $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.system.drive.invalid')) 'Restore a current drive and reject an unknown drive identity'
 
     $testService = [Activator]::CreateInstance($serviceType)
     $menuType = $system.GetType()
@@ -1350,7 +1389,7 @@ try {
         Start-Sleep -Milliseconds 100
     }
     Assert-Check (!$radio.CheckingRadio -and ([bool]$homeToggle -eq $radio.CanToggle) -and
-        $provider.GetCommandItem('com.wizard.systemcenter.actions.bluetooth.toggle').Command.PSObject.Methods['Invoke']) 'Home advertises the Bluetooth toggle according to radio availability and can restore its pin'
+        $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.bluetooth.toggle').Command.PSObject.Methods['Invoke']) 'Home advertises the Bluetooth toggle according to radio availability and can restore its pin'
     Assert-Check (!$homeToggle -or $homeToggle.Subtitle -ceq $bluetoothSubtitle) 'Home Bluetooth subtitle matches the current radio state'
     $isolatedPage = [Activator]::CreateInstance($btPageType,$flags,$null,@($btService,$null),$null)
     $buildBtRows = $btPageType.GetMethod('BuildItems',$flags)
@@ -1674,7 +1713,7 @@ try {
         $set.Invoke($store,@($oldId,'Sync app',$true))
         $testPage = [Activator]::CreateInstance($trayPageType,$flags,$null,@($store),$null)
         $trayPageType.GetField('_entries',$flags).SetValue($testPage,$later)
-        $fallbackId = 'com.wizard.systemcenter.tray.' + $guidId
+        $fallbackId = 'com.jpsoftworks.cmdpal.systemcenter.tray.' + $guidId
         $fallbackRow = $trayPageType.GetMethod('CreateItem',$flags).Invoke($testPage,@($later[0],$false,$null))
         $pin = $trayPageType.GetMethod('Restore',$flags).Invoke($testPage,@($fallbackId))
         Assert-Check ($fallbackRow.Command.Id -ceq $fallbackId -and $pin.Command.Id -ceq $fallbackId) 'A registered pin still resolves while its live button uses the accessibility fallback'
@@ -1696,7 +1735,7 @@ try {
             if ($dock[0].Title -eq 'Tray overflow') { break }
             Start-Sleep -Milliseconds 50
         } while ($wait.Elapsed.TotalSeconds -lt 12)
-        Assert-Check ($dock[0].Command.Id -eq 'com.wizard.systemcenter.page.tray.overflow') 'The dock starts with an addressable overflow page'
+        Assert-Check ($dock[0].Command.Id -eq 'com.jpsoftworks.cmdpal.systemcenter.page.tray.overflow') 'The dock starts with an addressable overflow page'
         $overflowPage = $dock[0].Command
         $overflowRows = $overflowPage.GetItems()
         Assert-Check ($dock[0].Subtitle -eq '0 hidden icons' -and $overflowRows[0].Title -eq 'Tray icons' -and !$overflowRows[0].Command -and
@@ -1711,7 +1750,7 @@ try {
         Assert-Check ($offline.Section -eq 'Saved choices for unavailable icons' -and !$overflowPage.GetItems().Title.Contains('Offline test app')) 'Manage saved choices while the app is unavailable'
         $null = ($offline.MoreCommands | Where-Object Title -eq 'Use default placement').Command.Invoke()
         Assert-Check ('Offline test app' -notin $managePage.GetItems().Title) 'Reset removes a saved offline rule'
-        $active = $dock | Where-Object { $_.Command.Id -like 'com.wizard.systemcenter.tray.*' } | Select-Object -First 1
+        $active = $dock | Where-Object { $_.Command.Id -like 'com.jpsoftworks.cmdpal.systemcenter.tray.*' } | Select-Object -First 1
         if ($active) {
             $id = $active.Command.Id
             $placed = $managementRows | Where-Object { $_.Title -eq $active.Title -and $_.Section -eq 'On dock' }
@@ -1732,8 +1771,8 @@ try {
             $restored = $trayPageType.GetMethod('Restore',$flags).Invoke($coldPage,@($id))
             Assert-Check ('Show on dock' -in $restored.MoreCommands.Title) 'A cold restored command uses its persisted placement before the dock loads'
             $catalog = $assembly.GetType('JPSoftworks.SystemCenterExtension.TrayIconCatalog').GetMethod('Read',$static).Invoke($null,@())
-            $registration = $catalog | Where-Object { $id -ceq ('com.wizard.systemcenter.tray.' + $placement.GetValue($_)) } | Select-Object -First 1
-            $legacyId = 'com.wizard.systemcenter.tray.' + $registration.Key
+            $registration = $catalog | Where-Object { $id -ceq ('com.jpsoftworks.cmdpal.systemcenter.tray.' + $placement.GetValue($_)) } | Select-Object -First 1
+            $legacyId = 'com.jpsoftworks.cmdpal.systemcenter.tray.' + $registration.Key
             $legacy = $trayPageType.GetMethod('Restore',$flags).Invoke($coldPage,@($legacyId))
             Assert-Check ($registration -and $legacy.Command.Id -ceq $legacyId) 'Previously pinned numeric tray IDs still resolve'
             $null = ($managePage.GetItems() | Where-Object Title -eq 'Default placement').Command.Invoke()
@@ -1810,7 +1849,7 @@ try {
         $cacheProbe.Delete()
     }
 
-    $audioBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.audio')
+    $audioBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.audio')
     $windowsAudioActions = @($audioBand.Command.GetItems()[0].MoreCommands | Select-Object -First 3 |
         Where-Object { $_.Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand] })
     Assert-Check (($windowsAudioActions.Title -join '|') -ceq 'Sound settings|Open Windows volume mixer|Troubleshoot sound problems') 'Audio dock puts Windows sound actions before volume controls'
@@ -1821,7 +1860,7 @@ try {
     $dockPresets = @($audioBand.Command.GetItems()[0].MoreCommands | Where-Object Title -clike 'Set volume to *')
     Assert-Check (($dockPresets.Icon.Dark.Icon -join '|') -ceq $presetGlyphs -and
         ($dockPresets.Command.Icon.Dark.Icon -join '|') -ceq $presetGlyphs) 'Volume presets use the glyph for their target level'
-    $audioRows = $provider.GetCommandItem('com.wizard.systemcenter.page.audio').Command.GetItems()
+    $audioRows = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.audio').Command.GetItems()
     Assert-Check ('Play or pause' -notin $audioRows.Title -and 'Next track' -notin $audioRows.Title -and 'Previous track' -notin $audioRows.Title) 'Audio page excludes playback transport commands'
     $audioMenu = $audioBand.Command.GetItems()[0].MoreCommands | Where-Object { $_.RequestedShortcut.Vkey }
     Assert-Check (@($audioMenu).Count -eq 9 -and @($audioMenu.RequestedShortcut.Vkey | Sort-Object -Unique).Count -eq 9) 'Nine distinct audio shortcuts on the dock'
@@ -1837,7 +1876,7 @@ try {
     } while ([datetime]::UtcNow -lt $deadline)
     Assert-Check ('Reading playback sessions...' -cnotin $mixerRows.Title -and $mixerRows[-2].Title -ceq 'Open Windows volume mixer' -and
         $mixerRows[-1].Title -ceq 'Reset app volumes' -and $mixerRows[-1].Command.PSObject.Methods['Invoke']) 'Mixer loads live sessions and ends with Windows Settings and reset'
-    $legacyMixer = $provider.GetCommandItem('com.wizard.systemcenter.actions.volume.mixer')
+    $legacyMixer = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.volume.mixer')
     Assert-Check ($legacyMixer.Title -ceq $mixerRows[-2].Title -and $legacyMixer.Command.PSObject.Methods['Invoke']) 'Restore the original Windows mixer shortcut'
     $sessionType = $assembly.GetType('JPSoftworks.SystemCenterExtension.MixerSession')
     $sessions = [Array]::CreateInstance($sessionType,3)
@@ -2118,7 +2157,7 @@ try {
         $font.Dispose()
     }
     foreach ($direction in 'raise', 'lower') {
-        $id = "com.wizard.systemcenter.actions.$direction.volume"
+        $id = "com.jpsoftworks.cmdpal.systemcenter.actions.$direction.volume"
         Assert-Check ($volumeProvider.GetCommandItem($id).Command.Id -ceq $id) "Restore $direction volume without invoking it"
     }
 
@@ -2161,8 +2200,8 @@ try {
     $targetState.App = $shared
     Assert-Check ($appForm.SubmitForm('{"level":55}').Args.Message -ceq 'Player is no longer available. Open Set current app volume again') 'Current app volume rejects a closed app without retargeting its form'
     $captionState = $service.GetAccessibilityStatus()
-    $accessDock = $accessibilityProvider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.accessibility').Command.GetItems()[0]
-    Assert-Check ($accessDock.MoreCommands[0].Command.Id -ceq 'com.wizard.systemcenter.actions.accessibility.settings' -and
+    $accessDock = $accessibilityProvider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.accessibility').Command.GetItems()[0]
+    Assert-Check ($accessDock.MoreCommands[0].Command.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.actions.accessibility.settings' -and
         $accessDock.MoreCommands[1] -is [Microsoft.CommandPalette.Extensions.ISeparatorContextItem]) 'Accessibility dock starts with settings and a separate group of switches'
     $accessFixture = [Activator]::CreateInstance($accessDock.Command.GetType(),@($service,$null))
     $updateAccess = $accessFixture.GetType().GetMethod('UpdateStatus',$flags)
@@ -2234,14 +2273,14 @@ try {
     Assert-Check ($unavailableToggle.Args.Message -ceq 'Fixture cannot be toggled right now' -and
         $unavailableToggle.Args.Result.Kind -eq 'KeepOpen') 'A dock toggle that became settings-only reports the change and keeps the menu open'
     $captionStatus = if (!$captionState.IsLiveCaptionsAvailable) { 'Unavailable' } elseif ($captionState.IsLiveCaptionsOn) { 'On' } else { 'Off' }
-    Assert-Check ($accessibilityProvider.GetCommandItem('com.wizard.systemcenter.actions.captions.toggle').Subtitle -ceq $captionStatus) 'Home live captions reports the current availability and state'
+    Assert-Check ($accessibilityProvider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.captions.toggle').Subtitle -ceq $captionStatus) 'Home live captions reports the current availability and state'
     $presentation = $assembly.GetType('JPSoftworks.SystemCenterExtension.DisplayControls').GetMethod('GetPresentationState',$static).Invoke($null,@())
     $presentationStatus = if ($null -eq $presentation.Enabled) { 'Unavailable' } elseif ($presentation.Enabled) { 'On' } else { 'Off' }
-    Assert-Check ($provider.GetCommandItem('com.wizard.systemcenter.actions.presentation.toggle').Subtitle -ceq $presentationStatus) 'Home presentation mode reports the Windows state'
+    Assert-Check ($provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.presentation.toggle').Subtitle -ceq $presentationStatus) 'Home presentation mode reports the Windows state'
 
     $brightness = $assembly.GetType('JPSoftworks.SystemCenterExtension.DisplayBrightness')
     $displayTargets = $brightness.GetMethod('Read',$static).Invoke($null,@())
-    $brightnessItem = $provider.GetCommandItem('com.wizard.systemcenter.page.display.brightness')
+    $brightnessItem = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.display.brightness')
     $brightnessRows = $brightnessItem.Command.GetItems()
     Assert-Check ($brightnessItem.Command -is [Microsoft.CommandPalette.Extensions.IDynamicListPage] -and
         $brightnessItem.Subtitle -ceq $brightness.GetMethod('Summary',$static).Invoke($null,@(,$displayTargets))) 'Home opens the brightness picker and reports the Windows display query'
@@ -2332,9 +2371,9 @@ try {
 
     $usbApi = $assembly.GetType('JPSoftworks.SystemCenterExtension.UsbDrives')
     $usbDrives = $usbApi.GetMethod('Read',$static).Invoke($null,@())
-    $usbPicker = $provider.GetCommandItem('com.wizard.systemcenter.page.usb.eject').Command
+    $usbPicker = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.usb.eject').Command
     $usbRows = $usbPicker.GetItems()
-    $usbHome = @($systemToolsProvider.TopLevelCommands() | Where-Object { $_.Command.Id -like 'com.wizard.systemcenter.actions.usb.eject.*' })
+    $usbHome = @($systemToolsProvider.TopLevelCommands() | Where-Object { $_.Command.Id -like 'com.jpsoftworks.cmdpal.systemcenter.actions.usb.eject.*' })
     $expectedUsbTitles = @($usbDrives | ForEach-Object { "Eject USB drive - $($_.Volumes)" })
     Assert-Check (!(Compare-Object $expectedUsbTitles @($usbHome | ForEach-Object Title))) 'Home lists one direct command per eligible USB disk'
     foreach ($row in $usbHome) {
@@ -2365,7 +2404,7 @@ try {
         $vetoMessage.Invoke($null,@([Enum]::Parse($vetoType,'PNP_VetoOutstandingOpen'),'')) -like '*Close open files*') 'USB ejection explains named and unnamed file-in-use vetoes'
     $status = $service.GetAudioStatus($true)
     foreach ($direction in 'output','input') {
-        $picker = $provider.GetCommandItem("com.wizard.systemcenter.page.audio.$direction")
+        $picker = $provider.GetCommandItem("com.jpsoftworks.cmdpal.systemcenter.page.audio.$direction")
         $rows = $picker.Command.GetItems()
         $devices = if ($direction -ceq 'output') { $status.OutputDevices } else { $status.InputDevices }
         $default = if ($direction -ceq 'output') { $status.DefaultOutputName ?? 'No default playback device' }
@@ -2401,7 +2440,7 @@ try {
     }
     $manager = $assembly.GetType('JPSoftworks.SystemCenterExtension.AudioDeviceManager')
     $flowType = $assembly.GetType('JPSoftworks.SystemCenterExtension.AudioDeviceManager+EDataFlow')
-    $micBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.microphone')
+    $micBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.microphone')
     $micItem = $micBand.Command.GetItems()[0]
     Assert-Check ($micBand.Title -ceq 'System Center - Microphone mute' -and
         $provider.GetCommandItem($micItem.Command.Id).Title -ceq 'Toggle microphone mute' -and
@@ -2563,9 +2602,9 @@ try {
         Write-Output 'SKIP No default audio endpoint in this session'
     }
 
-    $networkRows = $provider.GetCommandItem('com.wizard.systemcenter.page.network').Command.GetItems()
+    $networkRows = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.network').Command.GetItems()
     foreach ($action in 'connect', 'disconnect') {
-        $id = "com.wizard.systemcenter.page.vpn.$action"
+        $id = "com.jpsoftworks.cmdpal.systemcenter.page.vpn.$action"
         $vpnPage = $provider.GetCommandItem($id).Command
         $vpnRows = $vpnPage.GetItems()
         Assert-Check ($vpnRows.Count -ge 2 -and 'Open VPN settings' -cin $vpnRows.Title -and
@@ -2583,7 +2622,7 @@ try {
         !$sameVpn.Invoke($vpn,@((New-VpnFixture 'user.pbk' ([guid]::NewGuid()))))) 'VPN selection distinguishes phonebooks and a replaced profile'
     $connectId = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnConnectionsPage').GetMethod('ConnectId', $static)
     $pinnedProfile = $connectId.Invoke($null, @($vpn))
-    Assert-Check ($pinnedProfile -clike 'com.wizard.systemcenter.actions.vpn.connect.*' -and
+    Assert-Check ($pinnedProfile -clike 'com.jpsoftworks.cmdpal.systemcenter.actions.vpn.connect.*' -and
         $pinnedProfile -notlike '*user.pbk*' -and
         $pinnedProfile -ceq $connectId.Invoke($null, @((New-VpnFixture 'USER.PBK' $vpnId))) -and
         $pinnedProfile -cne $connectId.Invoke($null, @((New-VpnFixture 'all-users.pbk' $vpnId))) -and
@@ -2682,7 +2721,7 @@ try {
     Set-VpnShortcutSessions @($officeVpn)
     $reconnectItem = $shortcutItem.GetValue($shortcut)
     Assert-Check ($reconnectItem.Title -ceq 'Reconnect VPN' -and $reconnectItem.Subtitle -ceq 'Work VPN' -and
-        $reconnectItem.Command.Id -ceq 'com.wizard.systemcenter.actions.vpn.reconnect' -and
+        $reconnectItem.Command.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.actions.vpn.reconnect' -and
         $shortcutState.Notifications -eq 1 -and $shortcutState.Requests.Count -eq 0) 'A VPN drop advertises a named reconnect command without dialing'
     $reconnectResult = $reconnectItem.Command.Invoke()
     Assert-Check ($shortcutState.Requests.Count -eq 1 -and $shortcutState.Requests[0].ProfileId -eq $vpnId -and
@@ -2742,11 +2781,11 @@ try {
         Assert-Check ($readVpn.Invoke($null,@($testBook,'Fixture VPN')) -eq [guid]'44821213-dc38-4523-852b-b29fe1d66b31' -and
             $null -eq $readVpn.Invoke($null,@($testBook,'Fixture modem'))) 'Windows RAS reads the VPN profile ID and excludes dial-up entries'
     } finally { [IO.File]::Delete($testBook) }
-    $netBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.network')
+    $netBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.network')
     $netActions = $netBand.Command.GetItems()[0].MoreCommands.Title
     Assert-Check ('Internet speed test' -in $netActions -and 'Copy local IP address' -in $netActions) 'Network dock offers IP copy and browser test'
     Assert-Check ('Local IP address' -in $networkRows.Title -and 'Internet speed test' -in $networkRows.Title) 'Network offers local IP and a browser speed test'
-    $publicIpHome = $provider.GetCommandItem('com.wizard.systemcenter.actions.copy.public.ip')
+    $publicIpHome = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.copy.public.ip')
     $publicIpNetwork = $networkRows | Where-Object Title -ceq 'Public IP address'
     $publicIpDock = $networkDock.MoreCommands | Where-Object Title -ceq 'Copy public IP address'
     $publicIpDockSettings = $networkDock.MoreCommands | Where-Object Title -ceq 'Public IP lookup settings'
@@ -2754,7 +2793,7 @@ try {
     Assert-Check ([object]::ReferenceEquals($publicIpHome.Command, $publicIpNetwork.Command) -and
         [object]::ReferenceEquals($publicIpHome.Command, $publicIpDock.Command) -and
         [object]::ReferenceEquals($publicIpHomeSettings.Command, $publicIpDockSettings.Command)) 'Public IP copy and settings are shared across entry points'
-    $publicIpBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.public.ip')
+    $publicIpBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.public.ip')
     $publicIpDockItem = $publicIpBand.Command.GetItems()[0]
     Assert-Check ($publicIpBand.Title -ceq 'System Center - Public IP' -and $publicIpDockItem.Icon.Dark.Icon -ceq [string][char]0xE774 -and
         [object]::ReferenceEquals($publicIpDockItem, $provider.GetCommandItem($publicIpDockItem.Command.Id)) -and
@@ -2763,9 +2802,9 @@ try {
     $publicIpMenu = $publicIpDockItem.MoreCommands.Title -join '|'
     Assert-Check (($publicIpHome.MoreCommands.Title -join '|') -ceq $publicIpMenu -and
         ($publicIpNetwork.MoreCommands.Title -join '|') -ceq $publicIpMenu) 'Home and Network expose the same Public IP actions as the dock'
-    $localIpHome = $provider.GetCommandItem('com.wizard.systemcenter.actions.copy.local.ip')
+    $localIpHome = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.copy.local.ip')
     $localIpNetwork = $networkRows | Where-Object Title -ceq 'Local IP address'
-    $localIpBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.local.ip')
+    $localIpBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.local.ip')
     $localIpDockItem = $localIpBand.Command.GetItems()[0]
     Assert-Check ($localIpDockItem.Command.Name -ceq 'Copy local IP address' -and
         $publicIpDockItem.Command.Name -ceq 'Copy public IP address') 'IP dock buttons use explicit copy command names'
@@ -2923,7 +2962,7 @@ try {
     $multiple[1] = New-TestAdapter @('192.0.2.2') @()
     $ambiguous = $localStatus.Invoke($null, @($false, $multiple))
     Assert-Check ($ambiguous.IsConnected -and !$ambiguous.LocalAddress) 'Multiple local links keep address selection explicit'
-    $networkPage = $provider.GetCommandItem('com.wizard.systemcenter.page.network').Command
+    $networkPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.network').Command
     $copyAddress = $networkPage.GetType().GetMethods($flags) | Where-Object { $_.Name -ceq 'CopyLocalAddress' -and $_.GetParameters().Length -eq 2 }
     $choose = $copyAddress.Invoke($networkPage,@($multiple, $false))
     Assert-Check ($choose.Kind -eq 'Confirm' -and $choose.Args.PrimaryCommand.Name -ceq 'Choose adapter' -and
@@ -2950,13 +2989,13 @@ try {
     Assert-Check ($modes.Invoke($null, @($performance, $true)).Count -eq 0 -and
         $modes.Invoke($null, @($saver, $false)).Count -eq 0) 'High performance and Power saver fall back to plan selection'
     $power = $service.GetPowerStatus()
-    $powerRows = $provider.GetCommandItem('com.wizard.systemcenter.page.power').Command.GetItems()
-    $modePicker = $provider.GetCommandItem('com.wizard.systemcenter.page.power.mode')
+    $powerRows = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.power').Command.GetItems()
+    $modePicker = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.power.mode')
     $modeRows = $modePicker.Command.GetItems()
     $nestedModes = @($powerRows | Where-Object { $_.Section -ceq 'Power Modes' -and $_.Command })
     Assert-Check ($modeRows.Count -ge 1 -and !(Compare-Object @($nestedModes.Title) @($modeRows.Title)) -and
         $modePicker.Subtitle) 'Saved power mode picker still opens the current source choices or their unavailable state'
-    $powerPage = $provider.GetCommandItem('com.wizard.systemcenter.page.power').Command
+    $powerPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.power').Command
     $powerFixture = [Activator]::CreateInstance($powerPage.GetType(),@($service,$null))
     $powerUpdate = $powerFixture.GetType().GetMethod('UpdateStatus',$flags)
     $powerType = $power.GetType()
@@ -3042,7 +3081,7 @@ try {
     }
     $modeCommands = $powerPage.GetType().GetMethod('HomeCommands',$flags)
     $expectedModes = @($modeRows | Where-Object { $_.Command.Name -ceq 'Set mode' } | ForEach-Object { "Set power mode - $($_.Title)" })
-    $liveModes = @($powerProvider.TopLevelCommands() | Where-Object { $_.Command.Id -like 'com.wizard.systemcenter.actions.power.mode.*' })
+    $liveModes = @($powerProvider.TopLevelCommands() | Where-Object { $_.Command.Id -like 'com.jpsoftworks.cmdpal.systemcenter.actions.power.mode.*' })
     Assert-Check (!(Compare-Object $expectedModes @($liveModes | ForEach-Object Title))) 'Home exposes the power modes available for this source'
     foreach ($row in $liveModes) {
         Assert-Check ($row.Command.PSObject.Methods['Invoke'] -and $provider.GetCommandItem($row.Command.Id).Title -ceq $row.Title) "Restore $($row.Title)"
@@ -3093,9 +3132,9 @@ try {
         (Get-TestBatteryIcon $true $false $null $false $false) -ceq [string][char]0xE7E8 -and
         (Get-TestBatteryIcon $null $false $null $false $null) -ceq [string][char]0xEC02) 'Missing readings distinguish external power, batteryless PCs and unknown status'
 
-    $powerBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.power')
-    $powerPage = $provider.GetCommandItem('com.wizard.systemcenter.page.power').Command
-    $homeSaver = $provider.GetCommandItem('com.wizard.systemcenter.actions.power.saver.settings')
+    $powerBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.power')
+    $powerPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.power').Command
+    $homeSaver = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.actions.power.saver.settings')
     $modernSaver = $saverFeature -ceq 'Energy saver'
     Assert-Check ($homeSaver.Title -ceq $saverFeature -and $homeSaver.Command.Name -ceq "Open $saverFeature settings") 'Home saver uses the Windows feature name and offers Settings'
     $until = [DateTime]::UtcNow.AddSeconds(8)
@@ -3159,7 +3198,7 @@ try {
         $service.SetEnergySaverBatteryThreshold([guid]::Empty, 30).Contains('could not apply')) 'Batteryless reads and stale power plans cannot write a threshold'
 
     $display = $assembly.GetType('JPSoftworks.SystemCenterExtension.DisplayControls')
-    $projection = $provider.GetCommandItem('com.wizard.systemcenter.page.projection').Command.GetItems()
+    $projection = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.projection').Command.GetItems()
     Assert-Check ('Turn off monitors' -in $projection.Title -and 'Display settings' -in $projection.Title) 'Display tools share the Cast and projection page'
     Assert-Check (@($projection | Where-Object Title -match 'presentation mode').Count -ge 1) 'Projection reports presentation mode or offers its controls'
     $decode = $display.GetMethod('DecodeHdrState', $static)
@@ -3177,9 +3216,12 @@ try {
         @($adapterId, [uint32]::MaxValue, '', 'Disconnected display', $hdrState))
     $message = $display.GetMethod('SetHdrEnabled', $static).Invoke($null, @($stale, $true))
     Assert-Check ($message.Contains('configuration changed')) 'Stale HDR target is rejected before changing display settings'
-    $projectionPage = $provider.GetCommandItem('com.wizard.systemcenter.page.projection').Command
-    $hdrId = 'com.wizard.systemcenter.actions.hdr.toggle'
+    $projectionPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.projection').Command
+    $hdrId = 'com.jpsoftworks.cmdpal.systemcenter.actions.hdr.toggle'
     $homeHdr = [Activator]::CreateInstance($provider.GetCommandItem($hdrId).GetType(),$flags,$null,@($projectionPage),$null)
+    $savedHdrId = $previousCommandPrefix + 'actions.hdr.toggle'
+    $savedHdr = [Activator]::CreateInstance($registrations.Display.GetCommandItem($savedHdrId).GetType(),$flags,$null,@($homeHdr,$savedHdrId),$null)
+    $initialHdrCommand = $savedHdr.Command
     $refreshHdr = $homeHdr.GetType().GetMethod('Refresh',$flags)
     $hdrMethod = $projectionPage.GetType().GetMethods($flags) | Where-Object { $_.Name -ceq 'ToggleHdr' -and $_.GetParameters().Length -eq 1 }
     $targetList = [Activator]::CreateInstance($hdrMethod.GetParameters()[0].ParameterType)
@@ -3196,14 +3238,19 @@ try {
     Assert-Check ($homeHdr.Command.PSObject.Methods['GetItems'] -and $homeHdr.Command.Id -ceq $hdrId -and
         [object]::ReferenceEquals($dockHdr.Command,$homeHdr.Command) -and
         $homeHdr.Subtitle -ceq '2 of 2 HDR displays enabled') 'With several HDR displays Enter opens the picker directly'
+    Assert-Check ($initialHdrCommand -is [Microsoft.CommandPalette.Extensions.IInvokableCommand] -and
+        $savedHdr.Command -is [Microsoft.CommandPalette.Extensions.IListPage] -and $savedHdr.Command.Id -ceq $savedHdrId -and
+        [object]::ReferenceEquals($savedHdr.Command,$savedHdr.Command)) 'Restored HDR pin switches to the display picker'
     $targetList.RemoveAt(2)
     $refreshHdr.Invoke($homeHdr,@(,$targetList))
     $hdrResult = $hdrMethod.Invoke($projectionPage,@(,$targetList))
     Assert-Check ($homeHdr.Command.PSObject.Methods['Invoke'] -and $homeHdr.Command.Id -ceq $hdrId -and
         [object]::ReferenceEquals($dockHdr.Command,$homeHdr.Command) -and
         $homeHdr.Subtitle -ceq 'On - Monitor A' -and $hdrResult.Args.Message -like '*configuration changed*') 'One eligible HDR display toggles directly and revalidates the target'
+    Assert-Check ($savedHdr.Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand] -and
+        $savedHdr.Command.Id -ceq $savedHdrId -and $savedHdr.Subtitle -ceq $homeHdr.Subtitle) 'Restored HDR pin switches back to the direct toggle'
 
-    $languageBand = $provider.GetCommandItem('com.wizard.systemcenter.dock.shortcut.input.language')
+    $languageBand = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.dock.shortcut.input.language')
     $ready = [Diagnostics.Stopwatch]::StartNew()
     do {
         $layout = $service.GetInputLanguageStatus()
@@ -3277,7 +3324,7 @@ try {
     Assert-Check ($invalid.Kind -eq 'ShowToast' -and $invalid.Args.Result.Kind -eq 'KeepOpen') 'Malformed password form stays recoverable'
 
     $basePage = $assembly.GetType('JPSoftworks.SystemCenterExtension.SystemCenterListPage')
-    $networkPage = $provider.GetCommandItem('com.wizard.systemcenter.page.network').Command
+    $networkPage = $provider.GetCommandItem('com.jpsoftworks.cmdpal.systemcenter.page.network').Command
     $nearbyRow = $networkPage.GetType().GetMethod('CreateNetworkItem',$flags).Invoke($networkPage, @($option))
     $radioActions = @($nearbyRow.MoreCommands | Where-Object Title -cin 'Toggle Wi-Fi', 'Toggle airplane mode')
     Assert-Check (($radioActions.Title -join '|') -ceq 'Toggle Wi-Fi|Toggle airplane mode' -and

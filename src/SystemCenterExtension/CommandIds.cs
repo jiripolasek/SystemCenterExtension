@@ -6,10 +6,26 @@ namespace JPSoftworks.SystemCenterExtension;
 
 internal static class CommandIds
 {
-    internal const string Provider = "com.wizard.systemcenter";
+    internal const string Provider = "com.jpsoftworks.cmdpal.systemcenter";
     internal const string NamespacePrefix = Provider + ".";
     internal const string LegacyHome = NamespacePrefix + "command.home";
     internal const string TrayItemPrefix = NamespacePrefix + "tray.";
+    private const string LegacyNamespacePrefix = "com.wizard.systemcenter.";
+
+    internal static string GetCurrentId(string id)
+    {
+        return ReplacePrefix(id, LegacyNamespacePrefix, NamespacePrefix);
+    }
+
+    internal static string GetLegacyId(string id)
+    {
+        return ReplacePrefix(id, NamespacePrefix, LegacyNamespacePrefix);
+    }
+
+    private static string ReplacePrefix(string id, string from, string to)
+    {
+        return id.StartsWith(from, StringComparison.Ordinal) ? to + id[from.Length..] : id;
+    }
 
     internal static string LegacyGeneratedTopLevelPrefix(string packageFamilyName)
     {

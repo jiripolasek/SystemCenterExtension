@@ -13,7 +13,7 @@ internal static class FeatureCommandItems
 {
     internal const string DockBandTitlePrefix = "System Center - ";
 
-    internal static WrappedDockItem CreateSingleItemDockBand(string id, string title, ListItem item)
+    internal static WrappedDockItem CreateSingleItemDockBand(string id, string title, IListItem item)
     {
         return new WrappedDockItem([item], id, DockBandTitlePrefix + title) { Icon = item.Icon, Subtitle = item.Subtitle, };
     }

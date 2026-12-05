@@ -9,11 +9,13 @@ namespace JPSoftworks.SystemCenterExtension;
 
 internal static class DockPinning
 {
+    // The SDK referenced here predates the named constant
+    internal const string DockCommandIdAttribute = "Microsoft.CommandPalette.DockCommandId";
+
     internal static T ForBand<T>(T item, string bandId)
         where T : CommandItem
     {
-        // The SDK referenced here predates the named constant.
-        item.GetProperties()["Microsoft.CommandPalette.DockCommandId"] = bandId;
+        item.GetProperties()[DockCommandIdAttribute] = bandId;
         return item;
     }
 
@@ -25,14 +27,18 @@ internal static class DockPinning
 
     internal static ICommandItem? ResolveCommandOrBand(string id, Func<string, ICommandItem?> find)
     {
-        if (ShortcutSourceId(id) is { } sourceId && find(sourceId) is { } source)
+        var currentId = CommandIds.GetCurrentId(id);
+        if (ShortcutSourceId(currentId) is { } sourceId && find(sourceId) is { } source)
         {
             var title = source.Title.TrimEnd('.');
-            var button = source as ListItem ?? ForBand(new ListItem(source) { Title = title }, id);
-            return FeatureCommandItems.CreateSingleItemDockBand(id, title, button);
+            var button = source as ListItem ?? ForBand(new ListItem(source) { Title = title }, currentId);
+            return FeatureCommandItems.CreateSingleItemDockBand(id, title, id == currentId ? button : new LegacyPinnedItem(button));
         }
 
-        return find(id);
+        var item = find(currentId);
+
+        // Command Palette matches saved pins by the ID returned from the provider
+        return item is not null && id != currentId ? new LegacyPinnedItem(item, id) : item;
     }
 
     private static string? ShortcutSourceId(string id)
