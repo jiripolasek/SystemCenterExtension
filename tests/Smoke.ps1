@@ -2573,8 +2573,8 @@ try {
     }
     $vpnType = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnEndpoint')
     $vpnId = [guid]::NewGuid()
-    function New-VpnFixture($book, $profileId) {
-        [Activator]::CreateInstance($vpnType,@('Work VPN', $book, $profileId, $false, [IntPtr]::Zero, [guid]::Empty))
+    function New-VpnFixture($book, $profileId, [IntPtr]$handle = [IntPtr]::Zero, [guid]$sessionId = [guid]::Empty, [string]$name = 'Work VPN') {
+        [Activator]::CreateInstance($vpnType,@($name, $book, $profileId, $false, $handle, $sessionId))
     }
     $vpn = New-VpnFixture 'user.pbk' $vpnId
     $sameVpn = $vpnType.GetMethod('SameProfile',$flags)
@@ -2589,6 +2589,147 @@ try {
         $pinnedProfile -cne $connectId.Invoke($null, @((New-VpnFixture 'all-users.pbk' $vpnId))) -and
         $pinnedProfile -cne $connectId.Invoke($null, @((New-VpnFixture 'user.pbk' ([guid]::NewGuid())))) -and
         $connectId.Invoke($null, @((New-VpnFixture 'user.pbk' ([guid]::Empty)))) -ceq '') 'VPN pins distinguish saved profiles and omit phonebook paths and incomplete identities'
+    $liveVpn = New-VpnFixture 'user.pbk' $vpnId ([IntPtr]42) ([guid]::NewGuid())
+    $replacementVpn = New-VpnFixture 'user.pbk' $vpnId ([IntPtr]42) ([guid]::NewGuid())
+    $unidentifiedVpn = New-VpnFixture 'user.pbk' ([guid]::Empty) ([IntPtr]42) ([guid]::NewGuid())
+    $createChoice = $vpnPage.GetType().GetMethod('CreateChoice', $flags)
+    $liveRow = $createChoice.Invoke($vpnPage, @($liveVpn, 'Connected'))
+    $unidentifiedRow = $createChoice.Invoke($vpnPage, @($unidentifiedVpn, 'Connected'))
+    Assert-Check ($liveRow.Command.Name -ceq 'Disconnect' -and 'Reconnect' -cin $liveRow.MoreCommands.Title -and
+        'Reconnect' -cnotin $unidentifiedRow.MoreCommands.Title) 'Identified VPN sessions offer Reconnect in the Disconnect picker'
+
+    $vpnConnections = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnConnections')
+    $reconnect = $vpnConnections.GetMethod('ReconnectCore', $static)
+    $reconnectParameters = $reconnect.GetParameters()
+    $replacementId = [guid]::NewGuid()
+    $reconnectCases = @(
+        @{ Name = 'VPN reconnect dials after disconnecting the selected session'; Active = @($liveVpn)
+            Trace = 'profile|sessions|disconnect|sessions|profile|dial'; Message = 'Reconnected to Work VPN.' }
+        @{ Name = 'VPN reconnect recovers a session that already dropped'; Active = @()
+            Trace = 'profile|sessions|sessions|profile|dial'; Message = 'Reconnected to Work VPN.' }
+        @{ Name = 'VPN reconnect preserves a newer session with the same handle'; Active = @($replacementVpn)
+            Trace = 'profile|sessions'; Message = 'Already connected to Work VPN.' }
+        @{ Name = 'VPN reconnect preserves a session started during disconnect'; Active = @($liveVpn); AfterDisconnect = @($replacementVpn)
+            Trace = 'profile|sessions|disconnect|sessions'; Message = 'Already connected to Work VPN.' }
+        @{ Name = 'VPN reconnect waits for Windows to release the session'; Active = @($liveVpn); Released = $false
+            Trace = 'profile|sessions|disconnect'; Message = 'Windows is still disconnecting Work VPN.*' }
+        @{ Name = 'VPN reconnect leaves the session alone when its saved profile was replaced'; Active = @($liveVpn); ProfileId = $replacementId
+            Trace = 'profile'; Message = 'The VPN profile or connection changed.*' }
+        @{ Name = 'VPN reconnect revalidates the profile before dialing'; Active = @($liveVpn); ProfileAfterDisconnect = $replacementId
+            Trace = 'profile|sessions|disconnect|sessions|profile'; Message = 'The VPN profile or connection changed.*' }
+    )
+    $vpnArrayType = $vpnType.MakeArrayType()
+    foreach ($case in $reconnectCases) {
+        $reconnectState = @{
+            Active = [Management.Automation.LanguagePrimitives]::ConvertTo($case.Active, $vpnArrayType)
+            ProfileId = $case.ProfileId ?? $vpnId
+            Trace = [Collections.Generic.List[string]]::new()
+        }
+        $readActive = {
+            $reconnectState.Trace.Add('sessions')
+            ,$reconnectState.Active
+        }
+        $readProfile = {
+            param($book, $name)
+            if ($book -cne $liveVpn.Phonebook -or $name -cne $liveVpn.Name) { throw 'Unexpected VPN profile lookup' }
+            $reconnectState.Trace.Add('profile')
+            $reconnectState.ProfileId
+        }
+        $hangUp = {
+            param($session)
+            if ($session.Handle -ne $liveVpn.Handle -or $session.SessionId -ne $liveVpn.SessionId) { throw 'Unexpected VPN session to disconnect' }
+            $reconnectState.Trace.Add('disconnect')
+            $reconnectState.Active = [Management.Automation.LanguagePrimitives]::ConvertTo(($case.AfterDisconnect ?? @()), $vpnArrayType)
+            $reconnectState.ProfileId = $case.ProfileAfterDisconnect ?? $vpnId
+            $case.Released ?? $true
+        }
+        $dial = {
+            param($profile)
+            if ($profile.ProfileId -ne $vpnId -or $profile.Phonebook -cne $liveVpn.Phonebook) { throw 'Unexpected VPN profile to dial' }
+            $reconnectState.Trace.Add('dial')
+            'Reconnected to Work VPN.'
+        }
+        $arguments = @($liveVpn)
+        $argumentIndex = 1
+        foreach ($callback in @($readActive, $readProfile, $hangUp, $dial)) {
+            $arguments += [Management.Automation.LanguagePrimitives]::ConvertTo($callback, $reconnectParameters[$argumentIndex++].ParameterType)
+        }
+        $message = $reconnect.Invoke($null, $arguments)
+        Assert-Check (($reconnectState.Trace -join '|') -ceq $case.Trace -and $message -clike $case.Message) $case.Name
+    }
+
+    $shortcutType = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnReconnectShortcut')
+    $shortcutConstructor = $shortcutType.GetConstructors($flags) | Select-Object -First 1
+    $shortcutState = @{ Requests = [Collections.Generic.List[object]]::new(); Notifications = 0; Result = 'Reconnected to Work VPN.' }
+    $shortcutReconnect = [Management.Automation.LanguagePrimitives]::ConvertTo({
+        param($profile)
+        $shortcutState.Requests.Add($profile)
+        $shortcutState.Result
+    }, $shortcutConstructor.GetParameters()[1].ParameterType)
+    $shortcutChanged = [Action]{ $shortcutState.Notifications++ }
+    $shortcut = $shortcutConstructor.Invoke(@($shortcutChanged, $shortcutReconnect))
+    $shortcutItem = $shortcutType.GetProperty('Item', $flags)
+    $observeVpn = $shortcutType.GetMethod('Observe', $flags)
+    function Set-VpnShortcutSessions([object[]]$sessions) {
+        $snapshot = [Management.Automation.LanguagePrimitives]::ConvertTo($sessions, $vpnArrayType)
+        $null = $observeVpn.Invoke($shortcut, (,$snapshot))
+    }
+
+    $officeVpn = New-VpnFixture 'all-users.pbk' ([guid]::NewGuid()) ([IntPtr]55) ([guid]::NewGuid()) 'Office VPN'
+    $travelVpn = New-VpnFixture 'user.pbk' ([guid]::NewGuid()) ([IntPtr]67) ([guid]::NewGuid()) 'Travel VPN'
+    Set-VpnShortcutSessions @($liveVpn, $officeVpn)
+    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 0) 'VPN reconnect shortcut waits for an observed disconnect'
+    Set-VpnShortcutSessions @($officeVpn)
+    $reconnectItem = $shortcutItem.GetValue($shortcut)
+    Assert-Check ($reconnectItem.Title -ceq 'Reconnect VPN' -and $reconnectItem.Subtitle -ceq 'Work VPN' -and
+        $reconnectItem.Command.Id -ceq 'com.wizard.systemcenter.actions.vpn.reconnect' -and
+        $shortcutState.Notifications -eq 1 -and $shortcutState.Requests.Count -eq 0) 'A VPN drop advertises a named reconnect command without dialing'
+    $reconnectResult = $reconnectItem.Command.Invoke()
+    Assert-Check ($shortcutState.Requests.Count -eq 1 -and $shortcutState.Requests[0].ProfileId -eq $vpnId -and
+        $shortcutState.Requests[0].Phonebook -ceq 'user.pbk' -and
+        $reconnectResult.Args.Message -clike 'Reconnected to Work VPN*') 'The VPN reconnect shortcut dials the observed saved profile'
+    Set-VpnShortcutSessions @($replacementVpn, $officeVpn)
+    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 2) 'The VPN reconnect shortcut clears after the profile reconnects'
+
+    Set-VpnShortcutSessions @($replacementVpn)
+    $staleShortcutResult = $reconnectItem.Command.Invoke()
+    Assert-Check ($shortcutItem.GetValue($shortcut).Subtitle -ceq 'Office VPN' -and $shortcutState.Requests.Count -eq 1 -and
+        $staleShortcutResult.Args.Message -clike 'The VPN connection changed*') 'An outdated shortcut cannot reconnect a different VPN'
+
+    Set-VpnShortcutSessions @($officeVpn, $travelVpn)
+    Set-VpnShortcutSessions @()
+    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 5 -and
+        $shortcutState.Requests.Count -eq 1) 'Simultaneous VPN drops clear the shortcut instead of choosing a profile'
+
+    $missingProfileReconnect = [Linq.Expressions.Expression]::Lambda(
+        $shortcutReconnect.GetType(), [Linq.Expressions.Expression]::Constant($null, [string]),
+        [Linq.Expressions.ParameterExpression[]]@([Linq.Expressions.Expression]::Parameter($vpnType, 'profile'))).Compile()
+    $shortcut = $shortcutConstructor.Invoke(@($shortcutChanged, $missingProfileReconnect))
+    Set-VpnShortcutSessions @($liveVpn)
+    Set-VpnShortcutSessions @()
+    $resultWithRemovedProfile = $shortcutItem.GetValue($shortcut).Command.Invoke()
+    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 7 -and
+        $resultWithRemovedProfile.Args.Message -clike 'The VPN profile is no longer available*') 'The reconnect shortcut clears when the saved profile is gone'
+
+    $vpnWatcherType = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnConnectionWatcher')
+    $vpnRefreshed = [Threading.ManualResetEventSlim]::new()
+    $vpnWatcher = $null
+    try {
+        $refreshVpn = [Delegate]::CreateDelegate([Action], $vpnRefreshed, $vpnRefreshed.GetType().GetMethod('Set'))
+        $registerVpn = [Func[Microsoft.Win32.SafeHandles.SafeWaitHandle,uint32]] { [uint32]0 }
+        $constructor = $vpnWatcherType.GetConstructors($flags) | Select-Object -First 1
+        $vpnWatcher = $constructor.Invoke(@($refreshVpn, $registerVpn))
+        $vpnNotification = $vpnWatcherType.GetField('_notification', $flags).GetValue($vpnWatcher)
+        $null = $vpnNotification.Set()
+        Assert-Check ($vpnRefreshed.Wait(5000)) 'A RAS notification requests a VPN refresh'
+        $vpnRefreshed.Reset()
+        $null = $vpnNotification.Set()
+        Assert-Check ($vpnRefreshed.Wait(5000)) 'The VPN watcher keeps listening after a refresh'
+    } finally {
+        if ($vpnWatcher) { $vpnWatcher.Dispose() }
+        $vpnRefreshed.Dispose()
+    }
+
     $readVpn = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnConnections').GetMethod('GetVpnProfileId', $static)
     [string]$testBook = [IO.Path]::Combine([IO.Path]::GetTempPath(), ('cmdpal-vpn-' + [guid]::NewGuid() + '.pbk'))
     try {

@@ -34,6 +34,9 @@ GetVolumePathNamesForVolumeNameW
 RasEnumEntriesW
 RasGetEntryPropertiesW
 RasEnumConnectionsW
+RasConnectionNotificationW
+RASCN_Connection
+RASCN_Disconnection
 RasGetConnectStatusW
 RasDialDlgW
 RasHangUpW

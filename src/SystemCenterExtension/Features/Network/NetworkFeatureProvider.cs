@@ -17,6 +17,7 @@ internal sealed class NetworkFeatureProvider
     private readonly ListItem _homeCopyAddressItem;
     private readonly ListItem _homeWifiItem;
     private readonly CommandItem _homeNetworkItem;
+    private readonly VpnReconnectShortcut _vpnReconnect;
 
     private readonly QuickControlStatusChanged _updateQuickControlStatus;
 
@@ -28,6 +29,8 @@ internal sealed class NetworkFeatureProvider
 
     internal CommandItem[] HomeCommands { get; }
 
+    internal ListItem? ReconnectVpnItem => this._vpnReconnect.Item;
+
     internal WrappedDockItem DockBand { get; }
 
     internal WrappedDockItem LocalIpBand { get; }
@@ -38,10 +41,12 @@ internal sealed class NetworkFeatureProvider
         SystemCenterService service,
         Action refresh,
         Action airplaneModeChanged,
-        QuickControlStatusChanged updateQuickControlStatus)
+        QuickControlStatusChanged updateQuickControlStatus,
+        Action commandsChanged)
     {
         this._service = service;
         this._updateQuickControlStatus = updateQuickControlStatus;
+        this._vpnReconnect = new VpnReconnectShortcut(commandsChanged);
         this.AirplaneModeItem = WindowsToggleCommands.CreateAirplaneMode(service, airplaneModeChanged);
         this.Page = new NetworkPage(service, this.AirplaneModeItem, refresh) { Id = CommandIds.Pages.Network };
 
@@ -89,7 +94,13 @@ internal sealed class NetworkFeatureProvider
 
     internal void RefreshPages()
     {
+        this.RefreshVpnPages();
         this.Page.RefreshIfChanged();
+    }
+
+    internal void RefreshVpnPages()
+    {
+        this._vpnReconnect.Refresh();
         this.Page.ConnectVpn.RefreshIfChanged();
         this.Page.DisconnectVpn.RefreshIfChanged();
     }
@@ -139,6 +150,7 @@ internal sealed class NetworkFeatureProvider
             CommandIds.Actions.CopyLocalIpFromDock => this._dockLocalIpItem,
             CommandIds.Dock.PublicIp => this.PublicIpBand,
             CommandIds.Actions.CopyPublicIpFromDock => this.Page.PublicIpAddress.DockItem,
+            CommandIds.Actions.VpnReconnect => this.ReconnectVpnItem,
             _ => null,
         };
     }

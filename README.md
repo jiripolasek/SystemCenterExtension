@@ -61,7 +61,7 @@ Search from Command Palette Home to run a command directly, or open **System Cen
 | Manage audio devices and apps | **Switch audio output...**, **Switch microphone...**, **Open volume mixer**, **Toggle app mute**, **Set current app volume...** |
 | Manage the microphone | **Toggle microphone mute**, **Which apps are using my microphone?**, **Test microphone** |
 | Manage Wi-Fi and Bluetooth | **Toggle Wi-Fi**, **Browse Wi-Fi networks...**, **Share current Wi-Fi...**, **Copy local IP address**, **Toggle Bluetooth** on supported radios, **Browse Bluetooth devices...** |
-| Manage VPN and other connections | **Copy public IP address**, **Connect VPN...**, **Disconnect VPN...**, **Toggle airplane mode**, **Toggle mobile hotspot** |
+| Manage VPN and other connections | **Copy public IP address**, **Connect VPN...**, **Reconnect VPN**, **Disconnect VPN...**, **Toggle airplane mode**, **Toggle mobile hotspot** |
 | Change display settings | **Open Cast**, **Open Project**, **Set projection mode**, **Toggle HDR**, **Set display brightness...**, **Set display refresh rate...**, **Toggle presentation mode**, **Turn off displays**, **Toggle night light** |
 | Manage the desktop | **Show desktop**, **Open Task View**, **Toggle desktop icons** |
 | Check battery and power | **Show battery health**, **Energy saver** or **Battery saver**, **Set power mode** |
@@ -99,7 +99,9 @@ Use **Switch audio output...** or **Switch microphone...** to choose a default f
 
 **Copy public IP address** looks up your public IPv4 address. On first use, it asks you to allow lookups and choose either ipify or Cloudflare (icanhazip). System Center remembers the choice for your Windows user. The selected provider sees the public IP address used for each request. The copy command's context menu also offers **Refresh public IP address**, **Copy public IPv6 address**, and **Public IP lookup settings**. Use lookup settings to change providers, enable automatic refresh, or turn lookups off.
 
-**Connect VPN...** lists disconnected Windows VPN profiles for the current user and all users. **Disconnect VPN...** lists active connections. Windows handles VPN sign-in, and both pickers are also available under **Wi-Fi & network**.
+**Connect VPN...** lists disconnected Windows VPN profiles for the current user and all users. **Disconnect VPN...** lists active connections and offers **Reconnect** for a saved VPN. Both pickers refresh when Windows reports a VPN connection change. Windows handles VPN sign-in, and both pickers are also available under **Wi-Fi & network**.
+
+After System Center sees a saved VPN disconnect, search for **Reconnect VPN** to reconnect that profile. The command shows the VPN name.
 
 **Toggle camera access** opens Camera privacy settings and switches device-wide access. The two **for this user** commands change app access for the current user and follow Windows privacy settings. They can use the matching Settings switch if the direct call is unavailable and report when Windows or an organization controls the setting.
 

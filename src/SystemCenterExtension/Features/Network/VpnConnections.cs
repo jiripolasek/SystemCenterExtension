@@ -11,31 +11,49 @@ namespace JPSoftworks.SystemCenterExtension;
 
 internal sealed record VpnEndpoint(string Name, string Phonebook, Guid ProfileId, bool AllUsers, nint Handle = 0, Guid SessionId = default)
 {
+    internal bool HasProfileIdentity => this.ProfileId != Guid.Empty && !string.IsNullOrEmpty(this.Phonebook);
+
+    internal bool CanReconnect =>
+        this.Handle != 0 && this.SessionId != Guid.Empty && this.HasProfileIdentity;
+
     internal bool SameProfile(VpnEndpoint other)
     {
         return string.Equals(this.Name, other.Name, StringComparison.OrdinalIgnoreCase)
                && string.Equals(this.Phonebook, other.Phonebook, StringComparison.OrdinalIgnoreCase)
                && (this.ProfileId == Guid.Empty || other.ProfileId == Guid.Empty || this.ProfileId == other.ProfileId);
     }
+
+    internal bool SameSession(VpnEndpoint other)
+    {
+        return this.Handle == other.Handle && this.SessionId == other.SessionId && this.SameProfile(other);
+    }
 }
 
 internal static unsafe class VpnConnections
 {
     private const uint BufferTooSmall = 603;
+    private const uint InvalidHandle = 6;
     private const uint VpnEntryType = 2;
+    private const string ChangeInProgress = "Finish the current VPN action before starting another.";
+    private static readonly SemaphoreSlim ChangeGate = new(1, 1);
 
     internal static VpnEndpoint[] GetChoices(bool connect)
     {
-        var active = Enumerate(new RASCONNW { dwSize = (uint)sizeof(RASCONNW) }, PInvoke.RasEnumConnections)
-            .Where(c => string.Equals(c.szDeviceType.ToString(), "vpn", StringComparison.OrdinalIgnoreCase)).Select(c => new VpnEndpoint(
-                c.szEntryName.ToString(), c.szPhonebook.ToString(), c.guidEntry, (c.dwFlags & 1) != 0, c.hrasconn, c.guidCorrelationId))
-            .ToArray();
+        var active = GetActiveConnections();
         if (!connect)
         {
             return active;
         }
 
         return GetSavedProfiles().Where(profile => !active.Any(profile.SameProfile)).ToArray();
+    }
+
+    internal static VpnEndpoint[] GetActiveConnections()
+    {
+        return Enumerate(new RASCONNW { dwSize = (uint)sizeof(RASCONNW) }, PInvoke.RasEnumConnections)
+            .Where(c => string.Equals(c.szDeviceType.ToString(), "vpn", StringComparison.OrdinalIgnoreCase)).Select(c => new VpnEndpoint(
+                c.szEntryName.ToString(), c.szPhonebook.ToString(), c.guidEntry, (c.dwFlags & 1) != 0, c.hrasconn, c.guidCorrelationId))
+            .ToArray();
     }
 
     internal static VpnEndpoint[] GetSavedProfiles()
@@ -121,10 +139,52 @@ internal static unsafe class VpnConnections
 
     internal static string Change(VpnEndpoint selected, bool connect)
     {
-        var current = GetChoices(connect).FirstOrDefault(candidate => selected.SameProfile(candidate)
-                                                                      && (connect
-                                                                          || (candidate.Handle == selected.Handle
-                                                                              && candidate.SessionId == selected.SessionId)));
+        return RunChange(() => ChangeCore(selected, connect), ChangeInProgress);
+    }
+
+    internal static string Reconnect(VpnEndpoint selected)
+    {
+        return RunChange(
+            () => ReconnectCore(
+                selected, GetActiveConnections, GetVpnProfileId, static session => HangUp(session, waitForRelease: true),
+                static profile => Dial(profile, reconnect: true)), ChangeInProgress);
+    }
+
+    internal static string? ReconnectDisconnected(VpnEndpoint profile)
+    {
+        return RunChange<string?>(
+            () =>
+            {
+                var connected = GetActiveConnections().Any(profile.SameProfile);
+                if (!profile.HasProfileIdentity || GetVpnProfileId(profile.Phonebook, profile.Name) != profile.ProfileId)
+                {
+                    return null;
+                }
+
+                return connected ? $"Already connected to {profile.Name}." : Dial(profile, reconnect: true);
+            }, ChangeInProgress);
+    }
+
+    private static T RunChange<T>(Func<T> change, T busy)
+    {
+        if (!ChangeGate.Wait(0))
+        {
+            return busy;
+        }
+
+        try
+        {
+            return change();
+        }
+        finally
+        {
+            ChangeGate.Release();
+        }
+    }
+
+    private static string ChangeCore(VpnEndpoint selected, bool connect)
+    {
+        var current = GetChoices(connect).FirstOrDefault(connect ? selected.SameProfile : selected.SameSession);
         if (current is null)
         {
             if (connect && GetChoices(connect: false).Any(selected.SameProfile))
@@ -132,27 +192,84 @@ internal static unsafe class VpnConnections
                 return $"Already connected to {selected.Name}.";
             }
 
-            return $"The VPN profile or connection changed. Select {selected.Name} again.";
+            return SelectionChanged(selected);
         }
 
         if (connect)
         {
-            var dialog = new RASDIALDLG { dwSize = (uint)sizeof(RASDIALDLG) };
-            fixed (char* book = current.Phonebook, name = current.Name)
-            {
-                if (PInvoke.RasDialDlg(book, name, null, ref dialog))
-                {
-                    return $"Connected to {current.Name}.";
-                }
-            }
-
-            return dialog.dwError == 0
-                ? "VPN connection canceled."
-                : $"Windows could not connect to {current.Name} (RAS error {dialog.dwError}).";
+            return Dial(current, reconnect: false);
         }
 
+        return HangUp(current, waitForRelease: false)
+            ? $"Disconnected from {current.Name}."
+            : $"Windows is processing the disconnect request for {current.Name}.";
+    }
+
+    private static string ReconnectCore(
+        VpnEndpoint selected,
+        Func<VpnEndpoint[]> getActiveConnections,
+        Func<string, string, Guid?> getProfileId,
+        Func<VpnEndpoint, bool> disconnect,
+        Func<VpnEndpoint, string> dial)
+    {
+        if (!selected.CanReconnect || getProfileId(selected.Phonebook, selected.Name) != selected.ProfileId)
+        {
+            return SelectionChanged(selected);
+        }
+
+        var active = getActiveConnections().Where(selected.SameProfile).ToArray();
+        if (active.Any(candidate => !selected.SameSession(candidate)))
+        {
+            return $"Already connected to {selected.Name}.";
+        }
+
+        if (active.FirstOrDefault() is { } current && !disconnect(current))
+        {
+            return $"Windows is still disconnecting {selected.Name}. Use Connect VPN when it finishes.";
+        }
+
+        if (getActiveConnections().Any(selected.SameProfile))
+        {
+            return $"Already connected to {selected.Name}.";
+        }
+
+        return getProfileId(selected.Phonebook, selected.Name) == selected.ProfileId ? dial(selected) : SelectionChanged(selected);
+    }
+
+    private static string SelectionChanged(VpnEndpoint selected)
+    {
+        return $"The VPN profile or connection changed. Select {selected.Name} again.";
+    }
+
+    private static string Dial(VpnEndpoint profile, bool reconnect)
+    {
+        var dialog = new RASDIALDLG { dwSize = (uint)sizeof(RASDIALDLG) };
+        fixed (char* book = profile.Phonebook, name = profile.Name)
+        {
+            if (PInvoke.RasDialDlg(book, name, null, ref dialog))
+            {
+                return reconnect ? $"Reconnected to {profile.Name}." : $"Connected to {profile.Name}.";
+            }
+        }
+
+        if (dialog.dwError == 0)
+        {
+            return reconnect ? "VPN reconnection canceled." : "VPN connection canceled.";
+        }
+
+        var action = reconnect ? "reconnect" : "connect";
+        return $"Windows could not {action} to {profile.Name} (RAS error {dialog.dwError}).";
+    }
+
+    private static bool HangUp(VpnEndpoint current, bool waitForRelease)
+    {
         var handle = (HRASCONN)current.Handle;
         var result = PInvoke.RasHangUp(handle);
+        if (waitForRelease && result == InvalidHandle)
+        {
+            return true;
+        }
+
         if (result != 0)
         {
             throw Error(result);
@@ -163,9 +280,10 @@ internal static unsafe class VpnConnections
         while (timer.Elapsed < TimeSpan.FromSeconds(3))
         {
             result = PInvoke.RasGetConnectStatus(handle, ref status);
-            if (result == 6 || (result == 0 && status.rasconnstate == RASCONNSTATE.RASCS_Disconnected))
+            // RAS must release the old handle before the profile can be dialed again.
+            if (result == InvalidHandle || (result == 0 && !waitForRelease && status.rasconnstate == RASCONNSTATE.RASCS_Disconnected))
             {
-                return $"Disconnected from {current.Name}.";
+                return true;
             }
 
             if (result != 0)
@@ -176,7 +294,7 @@ internal static unsafe class VpnConnections
             Thread.Sleep(100);
         }
 
-        return $"Windows is processing the disconnect request for {current.Name}.";
+        return false;
     }
 
     private static Win32Exception Error(uint code)

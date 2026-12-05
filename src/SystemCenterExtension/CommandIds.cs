@@ -122,6 +122,7 @@ internal static class CommandIds
         internal const string UserMicrophoneAccessToggle = Prefix + "microphone.user.access.toggle";
         internal const string VoiceAccess = AccessibilityPrefix + "voice.access";
         internal const string VpnConnectProfilePrefix = Prefix + "vpn.connect.";
+        internal const string VpnReconnect = Prefix + "vpn.reconnect";
         internal const string VpnSettings = Prefix + "vpn.settings";
         internal const string WifiKnownNetworks = Prefix + "wifi.known.networks";
         internal const string WifiSettings = Prefix + "wifi.settings";

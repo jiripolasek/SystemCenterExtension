@@ -85,7 +85,7 @@ internal sealed partial class VpnConnectionsPage : SystemCenterListPage
 
     private static string ConnectId(VpnEndpoint profile)
     {
-        if (profile.ProfileId == Guid.Empty || string.IsNullOrEmpty(profile.Phonebook))
+        if (!profile.HasProfileIdentity)
         {
             return string.Empty;
         }
@@ -98,9 +98,20 @@ internal sealed partial class VpnConnectionsPage : SystemCenterListPage
     {
         var scope = choice.AllUsers ? "All users" : "Current user";
         var action = this._connect ? "Connect" : "Disconnect";
-        return ActionItem(
-            choice.Name, $"{state} - {scope}", "VPN", action, () => this.Change(choice), this.Icon,
-            this._connect ? ConnectId(choice) : string.Empty);
+        var item = ActionItem(
+            choice.Name, $"{state} - {scope}", "VPN", action, () => this.RunAction(() => VpnConnections.Change(choice, this._connect)),
+            this.Icon, this._connect ? ConnectId(choice) : string.Empty);
+        if (!this._connect && choice.CanReconnect)
+        {
+            item.MoreCommands =
+            [
+                ContextCommand(
+                    "Reconnect", string.Empty, "VPN", "Reconnect", () => this.RunAction(() => VpnConnections.Reconnect(choice)),
+                    Icons.Refresh),
+            ];
+        }
+
+        return item;
     }
 
     private ListItem CreateSettingsItem()
@@ -147,11 +158,11 @@ internal sealed partial class VpnConnectionsPage : SystemCenterListPage
         }
     }
 
-    private CommandResult Change(VpnEndpoint choice)
+    private CommandResult RunAction(Func<string> action)
     {
         try
         {
-            return KeepOpenToast(VpnConnections.Change(choice, this._connect));
+            return KeepOpenToast(action());
         }
         catch (Win32Exception ex)
         {

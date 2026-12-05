@@ -48,6 +48,7 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
     private readonly Timer _microphoneActivityTimer;
     private readonly Timer _inputLanguagePollTimer;
     private readonly object _monitorGate = new();
+    private VpnConnectionWatcher? _vpnWatcher;
     private RefreshScope _pendingRefresh;
     private bool _refreshRunning;
     private bool _backgroundMonitoringStarted;
@@ -87,7 +88,7 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
         this._network = new NetworkFeatureProvider(
             this._service, this.QueueNetworkRefresh,
             () => this.QueueRefresh(RefreshScope.Audio | RefreshScope.Network | RefreshScope.Wifi | RefreshScope.OtherPages),
-            this.UpdateQuickControlStatus);
+            this.UpdateQuickControlStatus, () => this.ConnectivityProvider?.UpdateCommands());
         this._bluetooth = new BluetoothFeatureProvider(
             this._service, this._network.AirplaneModeItem, this.QueueRefresh, () => this.ConnectivityProvider?.UpdateCommands(),
             this.UpdateQuickControlStatus);
@@ -201,7 +202,7 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
             id => id == this._bluetooth.ToggleItem.Command?.Id
                 ? this._bluetooth.ToggleItem
                 : this._network.FindStaticCommandItem(id) ?? this._bluetooth.FindStaticCommandItem(id) ?? this._network.Page.Restore(id),
-            () => this._bluetooth.ShowToggle ? [this._bluetooth.ToggleItem] : []);
+            this.GetDynamicConnectivityCommands);
         this.DisplayProvider = new FeatureCommandsProvider(
             ProviderGroup.Display, "display", "Display & desktop", Icons.Projection,
             [.. this._display.HomeCommands, this._display.NightLightItem],
@@ -267,6 +268,22 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
         this.QueueBackgroundInitialization();
         var enabled = this._visibility.EnabledGroups();
         return DockPinning.ResolveCommandOrBand(id, commandId => this.FindCommandItem(commandId, enabled));
+    }
+
+    private ICommandItem[] GetDynamicConnectivityCommands()
+    {
+        var commands = new List<ICommandItem>();
+        if (this._bluetooth.ShowToggle)
+        {
+            commands.Add(this._bluetooth.ToggleItem);
+        }
+
+        if (this._network.ReconnectVpnItem is { } reconnect)
+        {
+            commands.Add(reconnect);
+        }
+
+        return [.. commands];
     }
 
     private ICommandItem? FindCommandItem(string id, ProviderGroup enabled)
@@ -486,6 +503,10 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
                 {
                     this._network.RefreshPages();
                 }
+                else if (scope.HasFlag(RefreshScope.Vpn))
+                {
+                    this._network.RefreshVpnPages();
+                }
 
                 if (scope.HasFlag(RefreshScope.InputLanguage) || refreshOtherPages)
                 {
@@ -563,6 +584,7 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
 
             this._disposed = true;
             ExtensionErrors.TryMonitor(this._radioWatcher.Dispose);
+            this._vpnWatcher?.Dispose();
             this._mediaPrivacy.StopMonitoring();
             this._service.DesktopIconsChanged -= this.OnDesktopIconsChanged;
             this._service.EnergySaver.Changed -= this.OnPowerChanged;
@@ -697,6 +719,8 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
                     }
 
                     ExtensionErrors.TryMonitor(() => NetworkInformation.NetworkStatusChanged += this._networkStatusChangedHandler);
+                    ExtensionErrors.TryMonitor(() =>
+                        this._vpnWatcher = VpnConnectionWatcher.Start(() => this.QueueRefresh(RefreshScope.Vpn)));
                     ExtensionErrors.TryMonitor(() => SystemEvents.DisplaySettingsChanged += this.OnDisplaySettingsChanged);
                     ExtensionErrors.TryMonitor(() => SystemEvents.SessionSwitch += this.OnSessionSwitch);
                     ExtensionErrors.TryMonitor(() => SystemEvents.PowerModeChanged += this._powerModeChangedHandler);
@@ -718,7 +742,8 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
                     | RefreshScope.Display
                     | RefreshScope.Wifi
                     | RefreshScope.NightLight
-                    | RefreshScope.MediaPrivacy);
+                    | RefreshScope.MediaPrivacy
+                    | RefreshScope.Vpn);
             });
         }
     }
@@ -757,6 +782,6 @@ public partial class SystemCenterExtensionCommandsProvider : CommandProvider
     private enum RefreshScope
     {
         None = 0, Audio = 1, OtherPages = 2, AudioDevices = 4, MicrophoneActivity = 8, Display = 16, Wifi = 32, Network = 64,
-        InputLanguage = 128, NightLight = 256, MediaPrivacy = 512,
+        InputLanguage = 128, NightLight = 256, MediaPrivacy = 512, Vpn = 1024,
     }
 }
