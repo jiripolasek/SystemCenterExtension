@@ -1,6 +1,16 @@
 # Changelog
 
-## [0.2.0]
+## [0.4.0] - Unreleased
+
+- Search for **Reconnect VPN** after System Center sees a single saved VPN disconnect. The command shows the profile name and disappears when that VPN reconnects.
+- To restart an active VPN connection, open **Disconnect VPN...** and choose **Reconnect** from the saved profile's context menu. System Center waits for Windows to disconnect before dialing the same profile again.
+- The **Connect VPN...** and **Disconnect VPN...** lists refresh when Windows reports a connection change. If you start a second VPN action while the first is running, System Center tells you one is already in progress.
+
+*Upgrading from 0.2.0:*
+- If a pinned command appears twice on Home, unpin the old entry and pin the remaining one.
+- If an alias or keyboard shortcut stops working, reassign it to the current command.
+
+## [0.2.0] - 2026-12-05
 
 First public release of System Center for PowerToys Command Palette. Search for Windows controls from Command Palette Home or browse them in System Center.
 
