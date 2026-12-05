@@ -36,6 +36,19 @@ Run these commands from the repository root.
 
 Run `./eng/Format.ps1` to format C# and XAML, or `./eng/Format-Modified.ps1` to format only changed and new files.
 
+### Manual VPN reconnect test
+
+Run `.\eng\Test-LocalVpn.ps1 Start` to connect two Windows VPN profiles to separate local servers. This uses a Debian WSL 2 distribution named `Debian` in NAT networking mode and downloads SoftEther packages from Debian. The profiles use split tunneling. Open Command Palette and search for **Reconnect VPN** while running these commands from the repository root.
+
+| Command | Expected search result |
+| --- | --- |
+| `.\eng\Test-LocalVpn.ps1 Drop A` | **Reconnect VPN** shows System Center Test VPN A and can reconnect it directly. Leave it down for the next step. |
+| `.\eng\Test-LocalVpn.ps1 Drop B` | **Reconnect VPN** shows **Choose from 2 disconnected VPNs**. Open the picker to see A and B, or leave the search result on screen for the next step. |
+| Choose A in the picker, or run `.\eng\Test-LocalVpn.ps1 Connect A` | The search result's subtitle changes to **System Center Test VPN B** and its action reconnects B directly. An open picker lists only B. |
+| Select **Reconnect VPN**, or run `.\eng\Test-LocalVpn.ps1 Connect B` | The command disappears once both VPNs are connected. |
+
+Each drop ends the connection at its server and waits for IPsec to release it. If Windows asks for sign-in, use `cmdpal` and the password from `.\eng\Test-LocalVpn.ps1 Password`. Use `Status` to check the connections, `Start` to reconnect both, and `Stop` to remove both profiles, servers, and test credentials.
+
 ## Project layout
 
 - `src/SystemCenterExtension/Features/` contains feature pages and their Windows implementations.

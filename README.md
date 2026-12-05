@@ -101,7 +101,7 @@ Use **Switch audio output...** or **Switch microphone...** to choose a default f
 
 **Connect VPN...** lists disconnected Windows VPN profiles for the current user and all users. **Disconnect VPN...** lists active connections and offers **Reconnect** for a saved VPN. Both pickers refresh when Windows reports a VPN connection change. Windows handles VPN sign-in, and both pickers are also available under **Wi-Fi & network**.
 
-After System Center sees a saved VPN disconnect, search for **Reconnect VPN** to reconnect that profile. The command shows the VPN name.
+Search for **Reconnect VPN** after System Center sees a saved VPN disconnect. If one VPN is down, the command shows its name and reconnects it directly. If several are down, it opens a picker so you can choose which one to reconnect. The command disappears once all of them reconnect.
 
 **Toggle camera access** opens Camera privacy settings and switches device-wide access. The two **for this user** commands change app access for the current user and follow Windows privacy settings. They can use the matching Settings switch if the direct call is unavailable and report when Windows or an organization controls the setting.
 

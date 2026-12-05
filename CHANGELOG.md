@@ -2,7 +2,7 @@
 
 ## [0.4.0] - Unreleased
 
-- Search for **Reconnect VPN** after System Center sees a single saved VPN disconnect. The command shows the profile name and disappears when that VPN reconnects.
+- **Reconnect VPN** shows the count and opens a picker when two or more saved VPNs have dropped. With only one disconnected, it shows that VPN's name and reconnects it directly. The subtitle and action update while the search is open, and the command disappears when all dropped VPNs reconnect.
 - To restart an active VPN connection, open **Disconnect VPN...** and choose **Reconnect** from the saved profile's context menu. System Center waits for Windows to disconnect before dialing the same profile again.
 - The **Connect VPN...** and **Disconnect VPN...** lists refresh when Windows reports a connection change. If you start a second VPN action while the first is running, System Center tells you one is already in progress.
 

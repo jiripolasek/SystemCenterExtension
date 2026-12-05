@@ -2612,8 +2612,8 @@ try {
     }
     $vpnType = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnEndpoint')
     $vpnId = [guid]::NewGuid()
-    function New-VpnFixture($book, $profileId, [IntPtr]$handle = [IntPtr]::Zero, [guid]$sessionId = [guid]::Empty, [string]$name = 'Work VPN') {
-        [Activator]::CreateInstance($vpnType,@($name, $book, $profileId, $false, $handle, $sessionId))
+    function New-VpnFixture($book, $profileId, [IntPtr]$handle = [IntPtr]::Zero, [guid]$sessionId = [guid]::Empty, [string]$name = 'Work VPN', [bool]$allUsers = $false) {
+        [Activator]::CreateInstance($vpnType,@($name, $book, $profileId, $allUsers, $handle, $sessionId))
     }
     $vpn = New-VpnFixture 'user.pbk' $vpnId
     $sameVpn = $vpnType.GetMethod('SameProfile',$flags)
@@ -2714,7 +2714,7 @@ try {
         $null = $observeVpn.Invoke($shortcut, (,$snapshot))
     }
 
-    $officeVpn = New-VpnFixture 'all-users.pbk' ([guid]::NewGuid()) ([IntPtr]55) ([guid]::NewGuid()) 'Office VPN'
+    $officeVpn = New-VpnFixture 'all-users.pbk' ([guid]::NewGuid()) ([IntPtr]55) ([guid]::NewGuid()) 'Office VPN' $true
     $travelVpn = New-VpnFixture 'user.pbk' ([guid]::NewGuid()) ([IntPtr]67) ([guid]::NewGuid()) 'Travel VPN'
     Set-VpnShortcutSessions @($liveVpn, $officeVpn)
     Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 0) 'VPN reconnect shortcut waits for an observed disconnect'
@@ -2723,7 +2723,8 @@ try {
     Assert-Check ($reconnectItem.Title -ceq 'Reconnect VPN' -and $reconnectItem.Subtitle -ceq 'Work VPN' -and
         $reconnectItem.Command.Id -ceq 'com.jpsoftworks.cmdpal.systemcenter.actions.vpn.reconnect' -and
         $shortcutState.Notifications -eq 1 -and $shortcutState.Requests.Count -eq 0) 'A VPN drop advertises a named reconnect command without dialing'
-    $reconnectResult = $reconnectItem.Command.Invoke()
+    $workDirectCommand = $reconnectItem.Command
+    $reconnectResult = $workDirectCommand.Invoke()
     Assert-Check ($shortcutState.Requests.Count -eq 1 -and $shortcutState.Requests[0].ProfileId -eq $vpnId -and
         $shortcutState.Requests[0].Phonebook -ceq 'user.pbk' -and
         $reconnectResult.Args.Message -clike 'Reconnected to Work VPN*') 'The VPN reconnect shortcut dials the observed saved profile'
@@ -2731,24 +2732,82 @@ try {
     Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 2) 'The VPN reconnect shortcut clears after the profile reconnects'
 
     Set-VpnShortcutSessions @($replacementVpn)
-    $staleShortcutResult = $reconnectItem.Command.Invoke()
+    $staleShortcutResult = $workDirectCommand.Invoke()
     Assert-Check ($shortcutItem.GetValue($shortcut).Subtitle -ceq 'Office VPN' -and $shortcutState.Requests.Count -eq 1 -and
         $staleShortcutResult.Args.Message -clike 'The VPN connection changed*') 'An outdated shortcut cannot reconnect a different VPN'
 
     Set-VpnShortcutSessions @($officeVpn, $travelVpn)
     Set-VpnShortcutSessions @()
-    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 5 -and
-        $shortcutState.Requests.Count -eq 1) 'Simultaneous VPN drops clear the shortcut instead of choosing a profile'
+    $multiDropItem = $shortcutItem.GetValue($shortcut)
+    Assert-Check ($multiDropItem.Command -is [Microsoft.CommandPalette.Extensions.IListPage] -and
+        ($multiDropItem.Command.GetItems().Title -join '|') -ceq 'Office VPN|Travel VPN|Work VPN' -and
+        $shortcutState.Requests.Count -eq 1) 'Simultaneous VPN drops appear in the picker alongside an earlier drop without dialing'
+    $threeProfilePicker = $multiDropItem.Command
+    Set-VpnShortcutSessions @($officeVpn)
+    Assert-Check ($multiDropItem.Subtitle -ceq 'Choose from 2 disconnected VPNs' -and [object]::ReferenceEquals($multiDropItem.Command, $threeProfilePicker) -and
+        ($threeProfilePicker.GetItems().Title -join '|') -ceq 'Travel VPN|Work VPN') 'The displayed count and the open picker agree when three disconnected VPNs become two'
 
     $missingProfileReconnect = [Linq.Expressions.Expression]::Lambda(
         $shortcutReconnect.GetType(), [Linq.Expressions.Expression]::Constant($null, [string]),
         [Linq.Expressions.ParameterExpression[]]@([Linq.Expressions.Expression]::Parameter($vpnType, 'profile'))).Compile()
     $shortcut = $shortcutConstructor.Invoke(@($shortcutChanged, $missingProfileReconnect))
-    Set-VpnShortcutSessions @($liveVpn)
+    Set-VpnShortcutSessions @($liveVpn, $officeVpn)
     Set-VpnShortcutSessions @()
-    $resultWithRemovedProfile = $shortcutItem.GetValue($shortcut).Command.Invoke()
-    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq 7 -and
-        $resultWithRemovedProfile.Args.Message -clike 'The VPN profile is no longer available*') 'The reconnect shortcut clears when the saved profile is gone'
+    $missingProfilePicker = $shortcutItem.GetValue($shortcut).Command
+    $resultWithRemovedProfile = ($missingProfilePicker.GetItems() | Where-Object Title -CEQ 'Office VPN').Command.Invoke()
+    Assert-Check ($resultWithRemovedProfile.Args.Message -clike 'The VPN profile is no longer available*' -and
+        ($missingProfilePicker.GetItems().Title -join '|') -ceq 'Work VPN' -and $shortcutItem.GetValue($shortcut).Subtitle -ceq 'Work VPN') 'Choosing a deleted VPN removes only that profile from the picker'
+    $null = $shortcutItem.GetValue($shortcut).Command.Invoke()
+    Set-VpnShortcutSessions @()
+    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $missingProfilePicker.GetItems().Length -eq 0) 'The reconnect shortcut clears when its last saved profile is gone'
+
+    $shortcut = $shortcutConstructor.Invoke(@($shortcutChanged, $shortcutReconnect))
+    $shortcutState.Requests.Clear()
+    $sessionOnlyVpn = New-VpnFixture '' ([guid]::Empty) ([IntPtr]70) ([guid]::NewGuid()) 'Session only'
+    Set-VpnShortcutSessions @($liveVpn, $replacementVpn, $officeVpn, $sessionOnlyVpn)
+    Set-VpnShortcutSessions @($replacementVpn, $officeVpn)
+    Assert-Check (!$shortcutItem.GetValue($shortcut)) 'A drop needs a saved profile and its last active VPN session must be gone'
+    Set-VpnShortcutSessions @($officeVpn)
+    $firstDropItem = $shortcutItem.GetValue($shortcut)
+    $firstDirectCommand = $firstDropItem.Command
+    $notificationsWhenShown = $shortcutState.Notifications
+    $shortcutProperties = [Collections.Generic.List[string]]::new()
+    $firstDropItem.add_PropChanged({ param($sender, $change) $shortcutProperties.Add($change.PropertyName) })
+    Assert-Check ($firstDropItem.Subtitle -ceq 'Work VPN') 'The retained VPN result initially names the only dropped profile'
+    Set-VpnShortcutSessions @()
+    $secondDropItem = $shortcutItem.GetValue($shortcut)
+    $reconnectPicker = $secondDropItem.Command
+    Assert-Check ($secondDropItem.Title -ceq 'Reconnect VPN' -and $reconnectPicker -is [Microsoft.CommandPalette.Extensions.IListPage] -and
+        $reconnectPicker.Id -ceq $firstDirectCommand.Id) 'Successive VPN drops keep Reconnect VPN visible with a picker under the same command ID'
+    Assert-Check ([object]::ReferenceEquals($firstDropItem, $secondDropItem) -and $firstDropItem.Subtitle -ceq 'Choose from 2 disconnected VPNs' -and
+        'Subtitle' -cin $shortcutProperties -and 'Command' -cin $shortcutProperties) 'The displayed VPN result updates its subtitle and switches to the picker after a second drop'
+    $reconnectChoices = $reconnectPicker.GetItems()
+    $pickerRefreshes = [Collections.Generic.List[int]]::new()
+    $reconnectPicker.add_ItemsChanged({ param($sender, $change) $pickerRefreshes.Add($change.TotalItems) })
+    Set-VpnShortcutSessions @()
+    $staleDirect = $firstDirectCommand.Invoke()
+    Assert-Check (($reconnectChoices.Title -join '|') -ceq 'Office VPN|Work VPN' -and
+        ($reconnectChoices.Subtitle -join '|') -ceq 'All users|Current user' -and $pickerRefreshes.Count -eq 0 -and
+        $shortcutState.Requests.Count -eq 0 -and $staleDirect.Args.Message -clike 'The VPN connection changed*') 'The VPN picker offers each dropped profile once and the old direct action cannot bypass the choice'
+    $workChoice = $reconnectChoices | Where-Object Title -CEQ 'Work VPN'
+    $null = $workChoice.Command.Invoke()
+    Assert-Check ($shortcutState.Requests.Count -eq 1 -and $shortcutState.Requests[0].ProfileId -eq $vpnId -and
+        $shortcutState.Requests[0].Phonebook -ceq 'user.pbk') 'Selecting the second VPN in the picker dials only the chosen profile'
+    $shortcutProperties.Clear()
+    Set-VpnShortcutSessions @($liveVpn)
+    $staleChoice = $workChoice.Command.Invoke()
+    $remainingVpn = $shortcutItem.GetValue($shortcut)
+    Assert-Check ($remainingVpn.Command -is [Microsoft.CommandPalette.Extensions.IInvokableCommand] -and $remainingVpn.Subtitle -ceq 'Office VPN' -and
+        ($reconnectPicker.GetItems().Title -join '|') -ceq 'Office VPN' -and $pickerRefreshes.Count -eq 1 -and
+        $shortcutState.Requests.Count -eq 1 -and $staleChoice.Args.Message -clike 'The VPN connection changed*') 'A restored VPN leaves a live picker, rejects its stale row, and restores direct reconnect for the remaining VPN'
+    Assert-Check ([object]::ReferenceEquals($secondDropItem, $remainingVpn) -and $secondDropItem.Subtitle -ceq 'Office VPN' -and
+        'Subtitle' -cin $shortcutProperties -and 'Command' -cin $shortcutProperties) 'The displayed two-VPN result immediately names the remaining VPN and switches to direct reconnect'
+    Assert-Check ($shortcutState.Notifications -eq $notificationsWhenShown) 'A visible VPN result updates without rebuilding the top-level command list'
+    $null = $secondDropItem.Command.Invoke()
+    Assert-Check ($shortcutState.Requests.Count -eq 2 -and $shortcutState.Requests[1].ProfileId -eq $officeVpn.ProfileId) 'The updated search result dials the VPN named in its subtitle'
+    Set-VpnShortcutSessions @($liveVpn, $officeVpn)
+    Assert-Check (!$shortcutItem.GetValue($shortcut) -and $shortcutState.Notifications -eq ($notificationsWhenShown + 1) -and $secondDropItem.Subtitle -ceq 'No disconnected VPNs' -and
+        $reconnectPicker.GetItems().Length -eq 0 -and $pickerRefreshes.Count -eq 2) 'The command disappears and the open picker clears after both VPNs reconnect'
 
     $vpnWatcherType = $assembly.GetType('JPSoftworks.SystemCenterExtension.VpnConnectionWatcher')
     $vpnRefreshed = [Threading.ManualResetEventSlim]::new()
